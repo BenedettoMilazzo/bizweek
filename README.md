@@ -18,6 +18,17 @@ Monorepo con:
 | `qa/e2e.js` | Test end-to-end Puppeteer (opzionale) |
 | `.vscode/`, `insegna.code-workspace` | Configurazione di Visual Studio Code (estensioni, debug Xdebug/Angular, task) |
 
+## Funzionalità principali
+
+- Directory pubblica con ricerca, filtri geografici e schede attività responsive con rendering SSR.
+- Gestione completa dell'attività: anagrafica, categorie, caratteristiche, contatti, sedi, orari, recensioni, statistiche, team e abbonamento.
+- Catalogo prodotti/servizi con media, impostazioni SEO dedicate e anteprima dei social card Open Graph e Twitter.
+- Moduli messaggi associati alle attività, con stato, moderazione e notifica.
+- Website Builder multi-tenant con template, pagine, temi, versioni, domini personalizzati, redirect e pubblicazione.
+- Backoffice con ruoli e permessi granulari, moderazione, utenti, piani, pagamenti e audit.
+- Impostazioni centralizzate per branding, SEO, tracking, email, integrazioni, privacy, cookie e sicurezza.
+- Carosello partner configurabile da pannello admin, con logo, nome e link opzionale.
+
 ## Requisiti
 
 - PHP **8.2+** con estensioni `pdo_mysql`, `mbstring`, `intl`, `gd`, `zip`, `bcmath`, `curl`, `fileinfo` (+ Xdebug per il debug)
@@ -141,7 +152,7 @@ Le chiavi si possono impostare anche da **Admin → Impostazioni → Pagamenti**
 | Intelligenza artificiale | OpenAI (chiave, modello, token): pulsanti "Genera con AI" nella scheda attività |
 | Pagamenti | Stripe (modalità, chiavi, webhook secret, tax rate), IVA, tolleranza, prefisso ricevute |
 | Moderazione | pubblicazione automatica attività, approvazione automatica recensioni, lunghezza minima, parole vietate, soglia segnalazioni |
-| Directory, Siti web, Upload | categorie per attività, risultati per pagina, raggio; domini personalizzati, CNAME, badge "Creato con"; dimensione e formati dei file |
+| Directory, Siti web, Upload | categorie per attività, risultati per pagina, raggio; domini personalizzati, CNAME, badge "Creato con"; partner con nome, logo e link; dimensione e formati dei file |
 | Sicurezza | 2FA obbligatoria per gli admin, lunghezza minima password, tentativi di login, durata token |
 | Privacy e cookie | banner cookie e testo, pagine privacy/cookie/termini (pagine CMS), DPO, conservazione log ricerche, anonimizzazione account eliminati |
 
