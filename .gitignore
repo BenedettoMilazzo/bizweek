@@ -1,0 +1,17 @@
+/node_modules/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.angular/
+/backend/vendor/
+/backend/.env
+/backend/.phpunit.cache/
+/backend/storage/logs/*
+!/backend/storage/logs/.gitignore
+/backend/storage/framework/cache/data/*
+!/backend/storage/framework/cache/data/.gitignore
+/backend/storage/framework/sessions/*
+!/backend/storage/framework/sessions/.gitignore
+/backend/storage/framework/views/*
+!/backend/storage/framework/views/.gitignore
+/backend/storage/framework/testing/*
+!/backend/storage/framework/testing/.gitignore

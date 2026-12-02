@@ -1,0 +1,103 @@
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { adminGuard, authGuard, businessGuard } from './core/guards';
+
+const pub = () => import('./pages/public/catalog.component');
+const auth = () => import('./pages/public/auth-pages.component');
+
+const routes: Routes = [
+  // ---------- editor del sito (a tutto schermo)
+  { path: 'builder/:siteId/:pageId', canActivate: [businessGuard], loadComponent: () => import('./pages/builder/builder.component').then(m => m.BuilderComponent), title: 'Editor sito | BizWeek' },
+
+  // ---------- area aziendale
+  {
+    path: 'area', loadComponent: () => import('./layout/area-shell.component').then(m => m.AreaShellComponent), canActivate: [authGuard],
+    children: [
+      { path: 'sicurezza', loadComponent: () => import('./pages/area/security.component').then(m => m.AreaSecurityComponent), title: 'Sicurezza account | BizWeek' },
+      { path: 'nuova-attivita', loadComponent: () => import('./pages/area/new-business.component').then(m => m.NewBusinessComponent), title: 'Nuova attivita\' | BizWeek' },
+      { path: '', canActivate: [businessGuard], children: [
+        { path: '', loadComponent: () => import('./pages/area/dashboard.component').then(m => m.AreaDashboardComponent), title: 'Dashboard | BizWeek' },
+        { path: 'scheda', loadComponent: () => import('./pages/area/profile.component').then(m => m.AreaProfileComponent), title: 'Scheda | BizWeek' },
+        { path: 'contatti-orari', loadComponent: () => import('./pages/area/contacts.component').then(m => m.AreaContactsComponent), title: 'Contatti e orari | BizWeek' },
+        { path: 'sedi', loadComponent: () => import('./pages/area/locations.component').then(m => m.AreaLocationsComponent), title: 'Sedi | BizWeek' },
+        { path: 'catalogo', loadComponent: () => import('./pages/area/catalog.component').then(m => m.AreaCatalogComponent), title: 'Servizi e prodotti | BizWeek' },
+        { path: 'media', loadComponent: () => import('./pages/area/media.component').then(m => m.AreaMediaComponent), title: 'Foto e video | BizWeek' },
+        { path: 'recensioni', loadComponent: () => import('./pages/area/reviews.component').then(m => m.AreaReviewsComponent), title: 'Recensioni | BizWeek' },
+        { path: 'statistiche', loadComponent: () => import('./pages/area/stats.component').then(m => m.StatsComponent), title: 'Statistiche | BizWeek' },
+        { path: 'team', loadComponent: () => import('./pages/area/team.component').then(m => m.AreaTeamComponent), title: 'Team | BizWeek' },
+        { path: 'abbonamento', loadComponent: () => import('./pages/area/subscription.component').then(m => m.AreaSubscriptionComponent), title: 'Abbonamento | BizWeek' },
+        { path: 'sito', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
+        { path: 'sito/:tab', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
+      ] },
+    ],
+  },
+
+  // Login console (alias accettazione specifica): stesso form pubblico
+  { path: 'admin/login', redirectTo: '/accedi', pathMatch: 'full' },
+
+  // ---------- amministrazione (allineata a bizweek)
+  {
+    path: 'admin', loadComponent: () => import('./layout/admin-shell.component').then(m => m.AdminShellComponent), canActivate: [adminGuard],
+    children: [
+      { path: '', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminDashboardComponent), title: 'Admin | BizWeek' },
+      { path: 'attivita', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminBusinessesComponent), title: 'Attivita\' | Admin' },
+      { path: 'moderazione', pathMatch: 'full', redirectTo: 'moderazione/recensioni' },
+      { path: 'moderazione/segnalazioni', pathMatch: 'full', redirectTo: 'moderazione/ticket' },
+      { path: 'moderazione/recensioni', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminModerationComponent), data: { mode: 'reviews' }, title: 'Recensioni | Admin' },
+      { path: 'moderazione/ticket', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminModerationComponent), data: { mode: 'reports' }, title: 'Ticket | Admin' },
+      { path: 'siti', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminWebsitesComponent), title: 'Siti | Admin' },
+      { path: 'categorie', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminArchiveComponent), data: { resource: 'categories' }, title: 'Categorie | Admin' },
+      { path: 'archivi/tags', pathMatch: 'full', redirectTo: 'categorie' },
+      { path: 'archivi/:resource', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminArchiveComponent), title: 'Archivi | Admin' },
+      { path: 'piani', loadComponent: () => import('./pages/admin/admin-plans.component').then(m => m.AdminPlansComponent), title: 'Piani | Admin' },
+      { path: 'abbonamenti', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminBillingComponent), data: { mode: 'sub' }, title: 'Abbonamenti | Admin' },
+      { path: 'pagamenti', pathMatch: 'full', redirectTo: 'abbonamenti' },
+      { path: 'statistiche', loadComponent: () => import('./pages/admin/admin-insights.component').then(m => m.AdminStatsComponent), title: 'Statistiche | Admin' },
+      { path: 'analytics', loadComponent: () => import('./pages/admin/admin-insights.component').then(m => m.AdminAnalyticsComponent), title: 'Analytics | Admin' },
+      { path: 'fatture', pathMatch: 'full', redirectTo: 'abbonamenti' },
+      { path: 'utenti', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminUsersComponent), title: 'Utenti | Admin' },
+      { path: 'edit-home', loadComponent: () => import('./pages/admin/admin-edit-home.component').then(m => m.AdminEditHomeComponent), title: 'Edit home | Admin' },
+      { path: 'impostazioni', loadComponent: () => import('./pages/admin/admin-settings.component').then(m => m.AdminSettingsComponent), title: 'Impostazioni | Admin' },
+      { path: 'audit', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminAuditComponent), title: 'Registro | Admin' },
+    ],
+  },
+
+  // ---------- portale pubblico
+  {
+    path: '', loadComponent: () => import('./layout/public-shell.component').then(m => m.PublicShellComponent),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./pages/public/home.component').then(m => m.HomeComponent) },
+      { path: 'cerca', loadComponent: () => import('./pages/public/search.component').then(m => m.SearchComponent) },
+      { path: 'categorie', loadComponent: () => pub().then(m => m.CategoriesComponent) },
+      { path: 'categorie/:slug', loadComponent: () => pub().then(m => m.CategoryComponent) },
+      { path: 'attivita', pathMatch: 'full', loadComponent: () => import('./pages/public/listings.component').then(m => m.ListingsComponent), title: "Attivita' | BizWeek" },
+      { path: 'attivita/:category/:slug', loadComponent: () => import('./pages/public/business.component').then(m => m.BusinessComponent) },
+      { path: 'attivita/:slug', loadComponent: () => import('./pages/public/business.component').then(m => m.BusinessComponent) },
+      { path: 'prezzi', loadComponent: () => import('./pages/public/pricing.component').then(m => m.PricingComponent) },
+      { path: 'contatti', loadComponent: () => import('./pages/public/contact.component').then(m => m.ContactPageComponent), title: 'Contatti | BizWeek' },
+      { path: 'faq', loadComponent: () => pub().then(m => m.CmsComponent), data: { slug: 'faq' } },
+      { path: 'chi-siamo', loadComponent: () => pub().then(m => m.CmsComponent), data: { slug: 'chi-siamo' } },
+      { path: 'privacy', loadComponent: () => pub().then(m => m.CmsComponent), data: { slug: 'privacy-policy' }, title: 'Privacy policy | BizWeek' },
+      { path: 'cookie', loadComponent: () => pub().then(m => m.CmsComponent), data: { slug: 'cookie-policy' }, title: 'Cookie policy | BizWeek' },
+      { path: 'termini', loadComponent: () => pub().then(m => m.CmsComponent), data: { slug: 'termini-e-condizioni' }, title: 'Termini e condizioni | BizWeek' },
+      { path: 'privacy-policy', redirectTo: 'privacy', pathMatch: 'full' },
+      { path: 'cookie-policy', redirectTo: 'cookie', pathMatch: 'full' },
+      { path: 'terms-and-conditions', redirectTo: 'termini', pathMatch: 'full' },
+      { path: 'pagine/:slug', loadComponent: () => pub().then(m => m.CmsComponent) },
+      { path: 'accedi', loadComponent: () => auth().then(m => m.LoginComponent) },
+      { path: 'registrati', loadComponent: () => auth().then(m => m.RegisterComponent) },
+      { path: 'password-dimenticata', loadComponent: () => auth().then(m => m.ForgotComponent) },
+      { path: 'reimposta-password', loadComponent: () => auth().then(m => m.ResetComponent) },
+      { path: 'verifica-email', loadComponent: () => auth().then(m => m.VerifyEmailComponent) },
+      { path: 'inviti/:token', canActivate: [authGuard], loadComponent: () => import('./pages/area/new-business.component').then(m => m.InviteComponent) },
+      { path: ':category/:place', loadComponent: () => pub().then(m => m.LandingComponent) },
+      { path: '**', loadComponent: () => pub().then(m => m.NotFoundComponent) },
+    ],
+  },
+];
+
+@NgModule({
+  imports: [RouterModule.forRoot(routes, { initialNavigation: 'enabledBlocking', scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' })],
+  exports: [RouterModule],
+})
+export class AppRoutingModule {}

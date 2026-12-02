@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Services\Business;
+
+use App\Models\Business;
+use App\Models\BusinessReview;
+use App\Services\Billing\EntitlementService;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Unica fonte di lettura dei dati pubblici di un'attivita': usata dalla scheda pubblica,
+ * dal renderer dei siti (binding) e dal JSON-LD. La cache e' invalidata dal cambio di updated_at
+ * (ogni servizio che modifica i dati collegati esegue touch() sull'attivita').
+ */
+class BusinessReadModel
+{
+    public function __construct(private EntitlementService $entitlements) {}
+
+    public function for(Business $business): array
+    {
+        $key = sprintf('business:%d:read:%s', $business->id, optional($business->updated_at)->timestamp);
+        return Cache::remember($key, now()->addHours(6), fn () => $this->build($business));
+    }
+
+    public function build(Business $b): array
+    {
+        $b = Business::withoutGlobalScopes()->with([
+            'locations.municipality.province', 'categories', 'tags', 'logo', 'cover',
+            'contacts' => fn ($q) => $q->withoutGlobalScopes()->where('is_public', 1)->orderBy('sort_order'),
+            'openingHours' => fn ($q) => $q->withoutGlobalScopes(),
+            'specialHours' => fn ($q) => $q->withoutGlobalScopes()->where('date', '>=', now()->toDateString())->orderBy('date')->limit(20),
+            'media' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'ready')->orderBy('sort_order'),
+            'services' => fn ($q) => $q->withoutGlobalScopes()->where('is_active', 1),
+            'products' => fn ($q) => $q->withoutGlobalScopes()->where('is_active', 1),
+            'socialLinks' => fn ($q) => $q->withoutGlobalScopes(),
+            'attributeValues.attribute',
+        ])->findOrFail($b->id);
+
+        $features = $this->entitlements->features($b);
+        $full = (bool) ($features['listing.full_profile'] ?? false);
+        $primaryCat = $b->categories->firstWhere('pivot.is_primary', 1) ?? $b->categories->first();
+        $primaryLoc = $b->locations->firstWhere('is_primary', true) ?? $b->locations->first();
+        $contactOf = fn (string $type) => optional($b->contacts->where('type', $type)->sortByDesc('is_primary')->first())->value;
+        $loc = fn ($l) => $l ? [
+            'id' => $l->id, 'name' => $l->name, 'is_primary' => (bool) $l->is_primary,
+            'address' => trim($l->address_line.' '.$l->street_number),
+            'address_extra' => $l->address_extra,
+            'postal_code' => $l->postal_code,
+            'city' => $l->municipality?->name,
+            'city_slug' => $l->municipality?->slug,
+            'province' => $l->municipality?->province?->abbreviation,
+            'province_slug' => $l->municipality?->province?->slug,
+            'lat' => (float) $l->latitude, 'lng' => (float) $l->longitude,
+            'phone' => $l->phone, 'email' => $l->email,
+        ] : null;
+        $gallery = $b->media->where('collection', 'gallery')->where('kind', 'image');
+        $videos = $b->media->whereIn('kind', ['video_embed', 'video_file']);
+        $reviews = BusinessReview::withoutGlobalScopes()->where('business_id', $b->id)->where('status', 'approved')
+            ->latest('published_at')->limit(20)->get(['id', 'author_name', 'rating', 'title', 'body', 'reply_body', 'replied_at', 'published_at']);
+
+        return [
+            'id' => $b->id,
+            'uuid' => $b->uuid,
+            'name' => $b->name,
+            'slug' => $b->slug,
+            'status' => $b->status,
+            'url_path' => '/attivita/'.($primaryCat->slug ?? 'attivita').'/'.$b->slug,
+            'short_description' => $b->short_description,
+            'description' => $full ? $b->description : null,
+            'legal_name' => $b->legal_name,
+            'vat_number' => $b->vat_number,
+            'founded_year' => $b->founded_year,
+            'is_verified' => (bool) $b->is_verified,
+            'rating_avg' => (float) $b->rating_avg,
+            'reviews_count' => (int) $b->reviews_count,
+            'logo' => $b->logo?->url,
+            'cover' => $b->cover?->url,
+            'seo' => ['title' => $b->seo_title, 'description' => $b->seo_description, 'noindex' => (bool) $b->seo_noindex],
+            'primary_category' => $primaryCat ? ['id' => $primaryCat->id, 'name' => $primaryCat->name, 'slug' => $primaryCat->slug] : null,
+            'categories' => $b->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'is_primary' => (bool) $c->pivot->is_primary])->values(),
+            'tags' => $b->tags->pluck('name'),
+            'contacts' => [
+                'phone' => $contactOf('phone'), 'mobile' => $contactOf('mobile'), 'whatsapp' => $contactOf('whatsapp'),
+                'email' => $contactOf('email'), 'website' => $full ? $contactOf('website') : null, 'pec' => $contactOf('pec'),
+            ],
+            'contact_list' => $b->contacts->map(fn ($c) => ['type' => $c->type, 'value' => $c->value, 'label' => $c->label, 'location_id' => $c->location_id])->values(),
+            'primary_location' => $loc($primaryLoc),
+            'locations' => $b->locations->map($loc)->values(),
+            'opening_hours' => $b->openingHours->map(fn ($h) => ['location_id' => $h->location_id, 'weekday' => $h->weekday, 'slot' => $h->slot, 'opens_at' => $h->opens_at ? substr($h->opens_at, 0, 5) : null, 'closes_at' => $h->closes_at ? substr($h->closes_at, 0, 5) : null, 'is_closed' => (bool) $h->is_closed])->values(),
+            'special_hours' => $b->specialHours->map(fn ($h) => ['date' => $h->date?->format('Y-m-d'), 'opens_at' => $h->opens_at ? substr($h->opens_at, 0, 5) : null, 'closes_at' => $h->closes_at ? substr($h->closes_at, 0, 5) : null, 'is_closed' => (bool) $h->is_closed, 'note' => $h->note])->values(),
+            'gallery' => $gallery->values()->map(fn ($m) => ['id' => $m->id, 'url' => $m->url, 'alt' => $m->alt_text, 'caption' => $m->caption, 'width' => $m->width, 'height' => $m->height]),
+            'videos' => $videos->values()->map(fn ($m) => ['id' => $m->id, 'url' => $m->url, 'provider' => $m->embed_provider, 'caption' => $m->caption]),
+            'media_index' => $b->media->mapWithKeys(fn ($m) => [$m->id => ['url' => $m->url, 'alt' => $m->alt_text]]),
+            'services' => $b->services->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'description' => $s->description, 'price_from' => $s->price_from, 'price_to' => $s->price_to, 'price_unit' => $s->price_unit, 'duration_min' => $s->duration_min, 'image' => $s->media_id ? optional($b->media->firstWhere('id', $s->media_id))->url : null])->values(),
+            'products' => $b->products->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'description' => $p->description, 'price' => $p->price, 'sale_price' => $p->sale_price, 'currency' => $p->currency, 'availability' => $p->availability, 'brand' => $p->brand, 'image' => $p->media_id ? optional($b->media->firstWhere('id', $p->media_id))->url : null])->values(),
+            'social_links' => $full ? $b->socialLinks->map(fn ($s) => ['network' => $s->network, 'url' => $s->url])->values() : [],
+            'attributes' => $b->attributeValues->map(fn ($v) => ['code' => $v->attribute?->code, 'label' => $v->attribute?->label, 'type' => $v->attribute?->type, 'value' => $v->value_bool ?? $v->value_number ?? $v->value_text ?? $v->value_json])->values(),
+            'reviews' => $reviews,
+            'plan_features' => ['full_profile' => $full, 'branding_remove' => (bool) ($features['branding.remove'] ?? false)],
+            'updated_at' => $b->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /** JSON-LD schema.org LocalBusiness generato dallo stesso read model. */
+    public function jsonLd(array $d, string $baseUrl): array
+    {
+        $l = $d['primary_location'];
+        $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $ld = [
+            '@context' => 'https://schema.org',
+            '@type' => 'LocalBusiness',
+            'name' => $d['name'],
+            'url' => rtrim($baseUrl, '/').$d['url_path'],
+            'description' => $d['short_description'],
+            'telephone' => $d['contacts']['phone'] ?? $d['contacts']['mobile'],
+            'email' => $d['contacts']['email'],
+            'image' => array_values(array_filter([$d['cover'], $d['logo']])),
+        ];
+        if ($l) {
+            $ld['address'] = ['@type' => 'PostalAddress', 'streetAddress' => $l['address'], 'postalCode' => $l['postal_code'], 'addressLocality' => $l['city'], 'addressRegion' => $l['province'], 'addressCountry' => 'IT'];
+            $ld['geo'] = ['@type' => 'GeoCoordinates', 'latitude' => $l['lat'], 'longitude' => $l['lng']];
+        }
+        $spec = [];
+        foreach ($d['opening_hours'] as $h) {
+            if (! $h['is_closed'] && $h['opens_at']) {
+                $spec[] = ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => $days[$h['weekday'] - 1] ?? null, 'opens' => $h['opens_at'], 'closes' => $h['closes_at']];
+            }
+        }
+        if ($spec) { $ld['openingHoursSpecification'] = $spec; }
+        if ($d['reviews_count'] > 0) {
+            $ld['aggregateRating'] = ['@type' => 'AggregateRating', 'ratingValue' => $d['rating_avg'], 'reviewCount' => $d['reviews_count']];
+        }
+        return array_filter($ld, fn ($v) => $v !== null && $v !== []);
+    }
+}

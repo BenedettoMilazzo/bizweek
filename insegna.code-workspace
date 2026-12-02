@@ -1,0 +1,12 @@
+{
+  "folders": [
+    { "name": "Insegna (root)", "path": "." },
+    { "name": "backend (Laravel 10)", "path": "backend" },
+    { "name": "frontend (Angular 16 SSR)", "path": "frontend" }
+  ],
+  "settings": {
+    "files.exclude": { "backend": true, "frontend": true },
+    "search.exclude": { "**/vendor": true, "**/node_modules": true, "**/dist": true, "**/.angular": true }
+  },
+  "extensions": { "recommendations": ["bmewburn.vscode-intelephense-client", "xdebug.php-debug", "angular.ng-template", "esbenp.prettier-vscode", "42crunch.vscode-openapi"] }
+}

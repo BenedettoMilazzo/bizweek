@@ -1,0 +1,33 @@
+# Insegna - esempio di Caddyfile per la produzione (adattare percorsi e domini)
+{
+	email admin@insegna.it
+	# certificati on-demand per i domini personalizzati: Caddy chiede all'API se il dominio e' verificato
+	on_demand_tls {
+		ask http://127.0.0.1:8000/api/v1/public/domains/ask
+	}
+}
+
+# API Laravel
+api.insegna.it {
+	root * /var/www/insegna/backend/public
+	php_fastcgi unix//run/php/php8.2-fpm.sock
+	file_server
+	encode gzip
+}
+
+# Portale Angular SSR
+insegna.it, www.insegna.it {
+	reverse_proxy 127.0.0.1:4000
+	encode gzip
+}
+
+# Siti generati: sottodomini *.insegna.site e domini personalizzati (CNAME -> sites.insegna.site)
+https:// {
+	tls {
+		on_demand
+	}
+	root * /var/www/insegna/backend/public
+	php_fastcgi unix//run/php/php8.2-fpm.sock
+	file_server
+	encode gzip
+}

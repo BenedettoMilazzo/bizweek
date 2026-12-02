@@ -1,0 +1,694 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Exceptions\ApiException;
+use App\Models\AuditLog;
+use App\Models\Business;
+use App\Models\BusinessFeatureOverride;
+use App\Models\BusinessReview;
+use App\Models\BusinessStatistic;
+use App\Models\Feature;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\PlanFeature;
+use App\Models\PlanPrice;
+use App\Models\Report;
+use App\Models\Role;
+use App\Models\SearchLog;
+use App\Models\Setting;
+use App\Models\StatisticEvent;
+use App\Models\Subscription;
+use App\Models\SubscriptionPlan;
+use App\Models\User;
+use App\Models\Website;
+use App\Services\Audit\AuditLogger;
+use App\Services\Billing\EntitlementService;
+use App\Services\Billing\Gateways\PaymentGateway;
+use App\Services\Business\BusinessReadModel;
+use App\Services\Business\BusinessService;
+use App\Services\Business\ReviewService;
+use Carbon\CarbonPeriod;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/** Backoffice: moderazione, utenti, piani, abbonamenti, impostazioni, audit. */
+class AdminService
+{
+    public function __construct(
+        private AuditLogger $audit,
+        private EntitlementService $entitlements,
+        private BusinessService $businesses,
+        private ReviewService $reviews,
+        private BusinessReadModel $readModel,
+    ) {}
+
+    private function like(string $q): string
+    {
+        return '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%';
+    }
+
+    public function dashboard(): array
+    {
+        $since = now()->subDays(30);
+        $mrr = Subscription::withoutGlobalScopes()->join('plan_prices', 'plan_prices.id', '=', 'subscriptions.plan_price_id')
+            ->whereIn('subscriptions.status', ['active', 'past_due'])->where('subscriptions.gateway', '!=', 'demo')
+            ->selectRaw("COALESCE(SUM(CASE WHEN plan_prices.billing_interval = 'year' THEN plan_prices.amount_cents / 12 ELSE plan_prices.amount_cents END), 0) AS mrr")->value('mrr');
+        $byPlan = DB::table('subscriptions as s')->join('subscription_plans as p', 'p.id', '=', 's.plan_id')
+            ->whereIn('s.status', ['active', 'trialing', 'past_due'])->groupBy('p.code')->pluck(DB::raw('COUNT(*)'), 'p.code');
+        $signups = DB::table('businesses')->where('created_at', '>=', $since)->selectRaw('DATE(created_at) d, COUNT(*) c')->groupBy('d')->orderBy('d')->pluck('c', 'd');
+        $revenue = DB::table('payments')->where('status', 'succeeded')->where('paid_at', '>=', now()->subMonths(12)->startOfMonth())
+            ->selectRaw("DATE_FORMAT(paid_at, '%Y-%m') m, SUM(amount_cents - refunded_cents) c")->groupBy('m')->orderBy('m')->pluck('c', 'm');
+        return [
+            'totals' => [
+                'businesses' => Business::count(),
+                'published' => Business::where('status', 'published')->count(),
+                'pending_review' => Business::where('status', 'pending_review')->count(),
+                'users' => User::count(),
+                'websites_published' => Website::withoutGlobalScopes()->where('status', 'published')->count(),
+                'reviews_pending' => BusinessReview::withoutGlobalScopes()->where('status', 'pending')->count(),
+                'reports_open' => Report::whereIn('status', ['open', 'in_review'])->count(),
+                'mrr_cents' => (int) $mrr,
+                'past_due' => Subscription::withoutGlobalScopes()->where('status', 'past_due')->count(),
+            ],
+            'subscriptions_by_plan' => $byPlan,
+            'signups_30d' => $signups,
+            'revenue_12m' => $revenue,
+            'top_searches' => DB::table('search_logs')->where('created_at', '>=', $since)->whereNotNull('normalized_query')->where('normalized_query', '!=', '')
+                ->groupBy('normalized_query')->orderByRaw('COUNT(*) DESC')->limit(10)->pluck(DB::raw('COUNT(*)'), 'normalized_query'),
+            'zero_result_searches' => DB::table('search_logs')->where('created_at', '>=', $since)->where('results_count', 0)->count(),
+        ];
+    }
+
+    /** Analytics piattaforma: traffico, funnel, device/OS, KPI e serie temporali. */
+    public function platformAnalytics(int $days = 30): array
+    {
+        $days = max(1, min(365, $days));
+        $from = now()->subDays($days - 1)->startOfDay();
+        $prevFrom = now()->subDays(2 * $days - 1)->startOfDay();
+        $prevTo = now()->subDays($days)->endOfDay();
+
+        $cols = [
+            'listing_views', 'website_views', 'phone_clicks', 'whatsapp_clicks', 'email_clicks',
+            'website_clicks', 'directions_clicks', 'share_clicks', 'search_impressions',
+            'form_submissions', 'unique_visitors',
+        ];
+
+        $sumRange = function ($fromDate, $toDate) use ($cols) {
+            if (! Schema::hasTable('business_statistics')) {
+                return array_fill_keys($cols, 0);
+            }
+            $select = implode(',', array_map(fn ($c) => "COALESCE(SUM($c),0) AS $c", $cols));
+            $row = BusinessStatistic::withoutGlobalScopes()
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->selectRaw($select)
+                ->first();
+
+            return array_map('intval', $row?->getAttributes() ?? array_fill_keys($cols, 0));
+        };
+
+        $totals = $sumRange($from->toDateString(), now()->toDateString());
+        $previous = $sumRange($prevFrom->toDateString(), $prevTo->toDateString());
+        $contacts = $totals['phone_clicks'] + $totals['whatsapp_clicks'] + $totals['email_clicks']
+            + $totals['website_clicks'] + $totals['directions_clicks'];
+        $prevContacts = $previous['phone_clicks'] + $previous['whatsapp_clicks'] + $previous['email_clicks']
+            + $previous['website_clicks'] + $previous['directions_clicks'];
+
+        $seriesLabels = [];
+        $series = [
+            'listing_views' => [],
+            'website_views' => [],
+            'phone_clicks' => [],
+            'unique_visitors' => [],
+            'contacts' => [],
+        ];
+        if (Schema::hasTable('business_statistics')) {
+            $byDay = BusinessStatistic::withoutGlobalScopes()
+                ->where('date', '>=', $from->toDateString())
+                ->selectRaw('date, COALESCE(SUM(listing_views),0) listing_views, COALESCE(SUM(website_views),0) website_views, COALESCE(SUM(phone_clicks),0) phone_clicks, COALESCE(SUM(whatsapp_clicks),0) whatsapp_clicks, COALESCE(SUM(email_clicks),0) email_clicks, COALESCE(SUM(website_clicks),0) website_clicks, COALESCE(SUM(directions_clicks),0) directions_clicks, COALESCE(SUM(unique_visitors),0) unique_visitors')
+                ->groupBy('date')
+                ->orderBy('date')
+                ->get()
+                ->keyBy(fn ($r) => $r->date instanceof \DateTimeInterface ? $r->date->format('Y-m-d') : substr((string) $r->date, 0, 10));
+
+            foreach (CarbonPeriod::create($from, now()->startOfDay()) as $d) {
+                $k = $d->format('Y-m-d');
+                $seriesLabels[] = $k;
+                $row = $byDay->get($k);
+                $series['listing_views'][] = (int) ($row->listing_views ?? 0);
+                $series['website_views'][] = (int) ($row->website_views ?? 0);
+                $series['phone_clicks'][] = (int) ($row->phone_clicks ?? 0);
+                $series['unique_visitors'][] = (int) ($row->unique_visitors ?? 0);
+                $series['contacts'][] = (int) (
+                    ($row->phone_clicks ?? 0) + ($row->whatsapp_clicks ?? 0) + ($row->email_clicks ?? 0)
+                    + ($row->website_clicks ?? 0) + ($row->directions_clicks ?? 0)
+                );
+            }
+        }
+
+        $byDevice = [];
+        $byOs = [];
+        $bySource = [];
+        $byType = [];
+        $topReferrers = [];
+        $today = [
+            'listing_views_today' => 0,
+            'website_views_today' => 0,
+            'unique_views_today' => 0,
+            'contacts_today' => 0,
+        ];
+
+        if (Schema::hasTable('statistic_events')) {
+            $base = StatisticEvent::withoutGlobalScopes()->where('created_at', '>=', $from);
+            $byDevice = (clone $base)->selectRaw('device, COUNT(*) as c')->groupBy('device')->pluck('c', 'device')->map(fn ($v) => (int) $v)->all();
+            $bySource = (clone $base)->selectRaw('source, COUNT(*) as c')->groupBy('source')->pluck('c', 'source')->map(fn ($v) => (int) $v)->all();
+            $byType = (clone $base)->selectRaw('event_type, COUNT(*) as c')->groupBy('event_type')->pluck('c', 'event_type')->map(fn ($v) => (int) $v)->all();
+            if (Schema::hasColumn('statistic_events', 'os')) {
+                $byOs = (clone $base)->selectRaw("COALESCE(NULLIF(os,''),'unknown') as os, COUNT(*) as c")->groupBy('os')->pluck('c', 'os')->map(fn ($v) => (int) $v)->all();
+            }
+            $topReferrers = (clone $base)
+                ->whereNotNull('referrer_host')->where('referrer_host', '!=', '')
+                ->selectRaw('referrer_host, COUNT(*) as c')->groupBy('referrer_host')->orderByDesc('c')->limit(10)
+                ->get()->map(fn ($r) => ['host' => $r->referrer_host, 'count' => (int) $r->c])->values()->all();
+        }
+
+        if (Schema::hasTable('business_statistics')) {
+            $todayRow = BusinessStatistic::withoutGlobalScopes()
+                ->whereDate('date', now()->toDateString())
+                ->selectRaw('COALESCE(SUM(listing_views),0) listing_views, COALESCE(SUM(website_views),0) website_views, COALESCE(SUM(unique_visitors),0) unique_visitors, COALESCE(SUM(phone_clicks+whatsapp_clicks+email_clicks+website_clicks+directions_clicks),0) contacts')
+                ->first();
+            $today = [
+                'listing_views_today' => (int) ($todayRow->listing_views ?? 0),
+                'website_views_today' => (int) ($todayRow->website_views ?? 0),
+                'unique_views_today' => (int) ($todayRow->unique_visitors ?? 0),
+                'contacts_today' => (int) ($todayRow->contacts ?? 0),
+            ];
+        }
+
+        $dash = $this->dashboard();
+        $platform = $dash['totals'] ?? [];
+        if (! isset($platform['active_subscriptions'])) {
+            $platform['active_subscriptions'] = (int) Subscription::withoutGlobalScopes()
+                ->whereIn('status', ['active', 'trialing', 'past_due'])->count();
+        }
+        $views = max(1, $totals['listing_views'] + $totals['website_views']);
+
+        return [
+            'days' => $days,
+            'totals' => $totals + ['contacts' => $contacts],
+            'previous' => $previous + ['contacts' => $prevContacts],
+            'today' => $today,
+            'series' => ['labels' => $seriesLabels, 'metrics' => $series],
+            'by_device' => $byDevice,
+            'by_os' => $byOs,
+            'by_source' => $bySource,
+            'by_type' => $byType,
+            'top_referrers' => $topReferrers,
+            'funnel' => [
+                ['step' => 'Impressioni ricerca', 'value' => $totals['search_impressions']],
+                ['step' => 'Visite scheda', 'value' => $totals['listing_views']],
+                ['step' => 'Visite sito', 'value' => $totals['website_views']],
+                ['step' => 'Click contatto', 'value' => $contacts],
+                ['step' => 'Condivisioni', 'value' => $totals['share_clicks']],
+                ['step' => 'Moduli inviati', 'value' => $totals['form_submissions']],
+            ],
+            'rates' => [
+                'contact_rate' => round($contacts / $views * 100, 2),
+                'share_rate' => round($totals['share_clicks'] / $views * 100, 2),
+                'form_rate' => round($totals['form_submissions'] / max(1, $totals['website_views']) * 100, 2),
+                'search_ctr' => $totals['search_impressions'] > 0
+                    ? round($totals['listing_views'] / $totals['search_impressions'] * 100, 2)
+                    : 0,
+            ],
+            'platform' => $platform,
+            'subscriptions_by_plan' => $dash['subscriptions_by_plan'] ?? [],
+            'signups_30d' => $dash['signups_30d'] ?? [],
+            'revenue_12m' => $dash['revenue_12m'] ?? [],
+            'business_funnel' => $dash['funnel'] ?? [],
+            'top_searches' => $dash['top_searches'] ?? [],
+            'zero_result_searches' => $dash['zero_result_searches'] ?? 0,
+            'growth' => $dash['growth'] ?? null,
+        ];
+    }
+
+    /** Azzera eventi, aggregati giornalieri e log ricerche della piattaforma. */
+    public function resetAnalytics(?User $actor = null): array
+    {
+        $deleted = [
+            'business_statistics' => 0,
+            'statistic_events' => 0,
+            'search_logs' => 0,
+        ];
+
+        if (Schema::hasTable('business_statistics')) {
+            $deleted['business_statistics'] = (int) BusinessStatistic::withoutGlobalScopes()->count();
+            BusinessStatistic::withoutGlobalScopes()->delete();
+        }
+        if (Schema::hasTable('statistic_events')) {
+            $deleted['statistic_events'] = (int) StatisticEvent::withoutGlobalScopes()->count();
+            StatisticEvent::withoutGlobalScopes()->delete();
+        }
+        if (Schema::hasTable('search_logs')) {
+            $deleted['search_logs'] = (int) SearchLog::query()->count();
+            SearchLog::query()->delete();
+        }
+
+        $this->audit->log('admin.analytics.reset', null, [], [
+            'deleted' => $deleted,
+            'actor_id' => $actor?->id,
+        ]);
+
+        return [
+            'deleted' => $deleted,
+            'total' => array_sum($deleted),
+            'message' => 'Analytics azzerate',
+        ];
+    }
+
+    // ---------------- attivita'
+    public function businesses(array $p)
+    {
+        $q = Business::query()->withTrashed(! empty($p['with_deleted']))
+            ->with(['categories:id,name', 'locations' => fn ($l) => $l->withoutGlobalScopes()->where('is_primary', 1)->with('municipality:id,name')])
+            ->orderByDesc('id');
+        if (! empty($p['q'])) { $q->where(fn ($w) => $w->where('name', 'like', $this->like($p['q']))->orWhere('vat_number', $p['q'])->orWhere('slug', 'like', $this->like($p['q']))); }
+        if (! empty($p['status'])) { $q->where('status', $p['status']); }
+        if (! empty($p['plan'])) {
+            $q->whereIn('id', Subscription::withoutGlobalScopes()->whereIn('status', ['active', 'trialing', 'past_due'])->whereHas('plan', fn ($x) => $x->where('code', $p['plan']))->select('business_id'));
+        }
+        if (! empty($p['category_id'])) { $q->whereHas('categories', fn ($c) => $c->where('categories.id', $p['category_id'])); }
+        $page = $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+        $page->getCollection()->transform(fn ($b) => $b->only(['id', 'uuid', 'name', 'slug', 'status', 'status_reason', 'is_verified', 'rating_avg', 'reviews_count', 'created_at', 'published_at', 'deleted_at']) + [
+            'plan' => $this->entitlements->effectivePlan($b)->code,
+            'city' => $b->locations->first()?->municipality?->name,
+            'categories' => $b->categories->pluck('name'),
+            'is_demo' => (bool) ($b->settings['demo'] ?? false),
+        ]);
+        return $page;
+    }
+
+    public function business(int $id): array
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        return $this->businesses->profile($b) + [
+            'entitlements' => $this->entitlements->summary($b),
+            'members' => $b->users()->get(['users.id', 'first_name', 'last_name', 'email'])->map(fn ($u) => $u->only(['id', 'first_name', 'last_name', 'email']) + ['role_id' => $u->pivot->role_id]),
+            'websites' => Website::withoutGlobalScopes()->where('business_id', $b->id)->get(['id', 'slug', 'status', 'published_at']),
+            'overrides' => BusinessFeatureOverride::with('feature:id,code,name,type')->where('business_id', $b->id)->get(),
+            'reports' => Report::where('reportable_type', 'business')->where('reportable_id', $b->id)->latest()->limit(20)->get(),
+            'audit' => AuditLog::where('business_id', $b->id)->latest('id')->limit(30)->get(),
+        ];
+    }
+
+    public function updateBusiness(int $id, array $data, User $by): Business
+    {
+        $b = Business::findOrFail($id);
+        $this->businesses->updateProfile($b, array_intersect_key($data, array_flip(['name', 'short_description', 'description'])), $by);
+        if (array_intersect_key($data, array_flip(['seo_title', 'seo_description', 'seo_noindex']))) {
+            $this->businesses->updateSeo($b, array_intersect_key($data, array_flip(['seo_title', 'seo_description', 'seo_noindex'])), $by);
+        }
+        return $b->fresh();
+    }
+
+    public function setStatus(int $id, string $action, ?string $reason, User $by): Business
+    {
+        $b = Business::findOrFail($id);
+        $old = $b->only(['status', 'is_verified']);
+        match ($action) {
+            'suspend' => $b->update(['status' => 'suspended', 'status_reason' => $reason ?: 'Sospesa dall\'amministrazione']),
+            'activate' => $b->update(['status' => $b->published_at ? 'published' : 'draft', 'status_reason' => null]),
+            'publish' => $b->update(['status' => 'published', 'status_reason' => null, 'published_at' => $b->published_at ?? now()]),
+            'reject' => $b->update(['status' => 'rejected', 'status_reason' => $reason ?: 'Scheda non conforme']),
+            'verify' => $b->update(['is_verified' => 1, 'verified_at' => now()]),
+            default => throw ApiException::notFound('Azione'),
+        };
+        if ($action === 'reject' && ! $reason) {
+            throw new ApiException('VALIDATION_ERROR', 'Indica il motivo del rifiuto', 422, ['fields' => ['reason' => ['Obbligatorio']]]);
+        }
+        $b->touch();
+        $this->businesses->refreshCategoryCounts();
+        $this->audit->log('admin.business.'.$action, $b, $old, $b->only(['status', 'is_verified']) + ['reason' => $reason], $b->id);
+        $owners = $b->users()->wherePivotIn('role_id', Role::where('name', 'business_owner')->pluck('id'))->get();
+        $msg = ['suspend' => 'La tua attivita\' e\' stata sospesa', 'publish' => 'La tua scheda e\' stata pubblicata', 'reject' => 'La tua scheda richiede modifiche', 'verify' => 'La tua attivita\' e\' stata verificata', 'activate' => 'La tua attivita\' e\' stata riattivata'][$action];
+        foreach ($owners as $u) { $u->notify(new \App\Notifications\SimpleNotification('business_'.$action, $msg.($reason ? ': '.$reason : ''), ['business_id' => $b->id])); }
+        return $b->fresh();
+    }
+
+    public function bulk(array $ids, string $action, ?string $reason, User $by): int
+    {
+        $n = 0;
+        foreach (array_slice(array_unique($ids), 0, 200) as $id) { $this->setStatus((int) $id, $action, $reason, $by); $n++; }
+        return $n;
+    }
+
+    public function featureOverrides(int $businessId, array $items, User $by)
+    {
+        $b = Business::findOrFail($businessId);
+        DB::transaction(function () use ($b, $items, $by) {
+            foreach ($items as $it) {
+                $f = Feature::where('code', $it['feature'])->firstOrFail();
+                if (array_key_exists('remove', $it) && $it['remove']) {
+                    BusinessFeatureOverride::where('business_id', $b->id)->where('feature_id', $f->id)->delete();
+                    continue;
+                }
+                BusinessFeatureOverride::updateOrCreate(['business_id' => $b->id, 'feature_id' => $f->id], [
+                    'value_bool' => $f->type === 'boolean' ? (bool) $it['value'] : null, 'value_int' => $f->type === 'limit' ? (int) $it['value'] : null,
+                    'value_string' => $f->type === 'enum' ? (string) $it['value'] : null, 'reason' => $it['reason'] ?? null,
+                    'expires_at' => $it['expires_at'] ?? null, 'granted_by' => $by->id,
+                ]);
+            }
+        });
+        $this->entitlements->forget($b->id);
+        $b->touch();
+        $this->audit->log('admin.business.feature_overrides', $b, [], ['items' => $items], $b->id);
+        return BusinessFeatureOverride::with('feature:id,code,name,type')->where('business_id', $b->id)->get();
+    }
+
+    // ---------------- utenti
+    public function users(array $p)
+    {
+        $q = User::with('roles:id,name')->withCount('businesses')->orderByDesc('id');
+        if (! empty($p['q'])) { $q->where(fn ($w) => $w->where('email', 'like', $this->like($p['q']))->orWhere(DB::raw("CONCAT(first_name,' ',last_name)"), 'like', $this->like($p['q']))); }
+        if (! empty($p['status'])) { $q->where('status', $p['status']); }
+        if (! empty($p['role'])) { $q->whereHas('roles', fn ($r) => $r->where('name', $p['role'])); }
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    public function user(int $id): array
+    {
+        $u = User::with('roles:id,name')->findOrFail($id);
+        return $u->toArray() + ['businesses' => $u->businesses()->get(['businesses.id', 'name', 'slug', 'status'])];
+    }
+
+    public function updateUser(int $id, array $data, User $by): User
+    {
+        $u = User::findOrFail($id);
+        $editingSelf = $u->id === $by->id;
+        if ($editingSelf) {
+            if (array_key_exists('status', $data) && ($data['status'] ?? null) !== 'active' && ($data['status'] ?? null) !== $u->status) {
+                throw ApiException::conflict('SELF_CHANGE', 'Non puoi sospendere o disattivare il tuo account');
+            }
+            // Nome, email, telefono, password e avatar restano modificabili sul proprio utente.
+            unset($data['platform_roles'], $data['status']);
+        }
+        if (isset($data['platform_roles'])) {
+            if (! $by->hasPlatformPermission('admin.roles.manage')) {
+                throw new ApiException('FORBIDDEN', 'Serve il permesso "Ruoli e permessi" per assegnare ruoli di piattaforma', 403);
+            }
+            $roles = $this->normalizePlatformRoles($data['platform_roles']);
+            if ((in_array('admin', $roles, true) || $u->hasPlatformRole('admin')) && ! $by->hasPlatformRole('admin')) {
+                throw new ApiException('FORBIDDEN', 'Solo un admin gestisce il ruolo admin', 403);
+            }
+            $ids = Role::where('scope', 'platform')->whereIn('name', $roles)->pluck('id');
+            $u->roles()->syncWithPivotValues($ids, ['created_at' => now()]);
+        }
+        if (array_key_exists('email', $data) && $data['email'] !== null && $data['email'] !== '') {
+            $email = \Illuminate\Support\Str::lower(trim((string) $data['email']));
+            if ($email !== $u->email) {
+                $data['email'] = $email;
+                $data['email_verified_at'] = now();
+            } else {
+                unset($data['email']);
+            }
+        }
+        $u->fill(array_intersect_key($data, array_flip([
+            'first_name', 'last_name', 'email', 'email_verified_at', 'phone', 'mobile', 'pec', 'status',
+        ])))->save();
+        if (! empty($data['password'])) {
+            $u->password = $data['password'];
+            $u->save();
+        }
+        if (($data['status'] ?? null) === 'suspended') {
+            $u->tokens()->delete();
+        }
+        $this->audit->log('admin.user.updated', $u, [], array_diff_key($data, ['password' => 1]));
+
+        return $u->fresh('roles');
+    }
+
+    /** Crea un utente (anche staff); invito email oppure password impostata dall'admin. */
+    public function createUser(array $data, User $by): User
+    {
+        $roles = $this->normalizePlatformRoles($data['platform_roles'] ?? []);
+        if ($roles && ! $by->hasPlatformPermission('admin.roles.manage')) {
+            throw new ApiException('FORBIDDEN', 'Serve il permesso "Ruoli e permessi" per assegnare ruoli di piattaforma', 403);
+        }
+        if (in_array('admin', $roles, true) && ! $by->hasPlatformRole('admin')) {
+            throw new ApiException('FORBIDDEN', 'Solo un admin assegna il ruolo admin', 403);
+        }
+        $password = ! empty($data['password']) ? $data['password'] : \Illuminate\Support\Str::random(40);
+        $u = \Illuminate\Support\Facades\DB::transaction(function () use ($data, $roles, $password) {
+            $u = User::create([
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
+                'email' => \Illuminate\Support\Str::lower($data['email']),
+                'phone' => $data['phone'] ?? null,
+                'mobile' => $data['mobile'] ?? null,
+                'pec' => $data['pec'] ?? null,
+                'password' => $password,
+                'email_verified_at' => now(),
+                'status' => $data['status'] ?? 'active',
+            ]);
+            if ($roles) {
+                $u->roles()->syncWithPivotValues(Role::where('scope', 'platform')->whereIn('name', $roles)->pluck('id'), ['created_at' => now()]);
+            }
+
+            return $u;
+        });
+        if (! empty($data['send_invite']) && empty($data['password'])) {
+            \Illuminate\Support\Facades\Password::sendResetLink(['email' => $u->email]);
+        }
+        $this->audit->log('admin.user.created', $u, [], ['platform_roles' => $roles, 'invite' => ! empty($data['send_invite'])]);
+
+        return $u->fresh('roles');
+    }
+
+    public function deleteUser(int $id, User $by): void
+    {
+        $u = User::findOrFail($id);
+        if ($u->id === $by->id) {
+            throw ApiException::conflict('SELF_CHANGE', 'Non puoi eliminare il tuo account da qui');
+        }
+        if ($u->hasPlatformRole('admin')) {
+            if (! $by->hasPlatformRole('admin')) {
+                throw new ApiException('FORBIDDEN', 'Solo un admin puo\' eliminare un admin', 403);
+            }
+            $others = \Illuminate\Support\Facades\DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->join('users', 'users.id', '=', 'user_roles.user_id')
+                ->where('roles.name', 'admin')->whereNull('users.deleted_at')->where('users.id', '!=', $u->id)->count();
+            if (! $others) {
+                throw ApiException::conflict('LAST_ADMIN', 'Deve restare almeno un admin');
+            }
+        }
+        $u->tokens()->delete();
+        $this->audit->log('admin.user.deleted', $u);
+        $u->delete();
+    }
+
+    /** Accetta un ruolo singolo o un array; tiene solo admin|user|editor|customer. */
+    private function normalizePlatformRoles(mixed $roles): array
+    {
+        if (is_string($roles) && $roles !== '') {
+            $roles = [$roles];
+        }
+        if (! is_array($roles)) {
+            return [];
+        }
+        $allowed = ['admin', 'user', 'editor', 'customer'];
+
+        return array_values(array_intersect($allowed, $roles));
+    }
+
+    /** Eliminazione multipla utenti (salta errori singoli). */
+    public function bulkDeleteUsers(array $ids, User $by): array
+    {
+        $deleted = 0;
+        $skipped = 0;
+        $errors = [];
+        foreach (array_slice(array_unique(array_map('intval', $ids)), 0, 200) as $id) {
+            try {
+                $this->deleteUser($id, $by);
+                $deleted++;
+            } catch (\Throwable $e) {
+                $skipped++;
+                $errors[] = ['id' => $id, 'message' => $e->getMessage()];
+            }
+        }
+
+        return compact('deleted', 'skipped', 'errors');
+    }
+
+    // ---------------- piani
+    public function plans()
+    {
+        return SubscriptionPlan::with(['prices', 'planFeatures.feature'])->orderBy('sort_order')->get();
+    }
+
+    public function updatePlan(int $id, array $data): SubscriptionPlan
+    {
+        $plan = SubscriptionPlan::findOrFail($id);
+        DB::transaction(function () use ($plan, $data) {
+            $plan->fill(array_intersect_key($data, array_flip(['name', 'description', 'trial_days', 'is_public', 'is_active', 'highlight_label', 'sort_order'])))->save();
+            foreach ($data['prices'] ?? [] as $p) {
+                $current = PlanPrice::where('plan_id', $plan->id)->where('billing_interval', $p['interval'])->where('is_active', 1)->first();
+                if ($current && $current->amount_cents === (int) $p['amount_cents'] && ($p['gateway_price_id'] ?? $current->gateway_price_id) === $current->gateway_price_id) { continue; }
+                if ($current && $current->amount_cents === (int) $p['amount_cents']) { $current->update(['gateway_price_id' => $p['gateway_price_id'] ?? null]); continue; }
+                // nuovo prezzo: il precedente resta (inattivo) per gli abbonamenti esistenti
+                $current?->update(['is_active' => 0]);
+                PlanPrice::create(['plan_id' => $plan->id, 'billing_interval' => $p['interval'], 'amount_cents' => (int) $p['amount_cents'], 'currency' => 'EUR',
+                    'gateway' => $current->gateway ?? 'stripe', 'gateway_price_id' => $p['gateway_price_id'] ?? null, 'is_active' => 1]);
+            }
+        });
+        $this->entitlements->forget();
+        $this->audit->log('admin.plan.updated', $plan, [], $data);
+        return $plan->fresh(['prices', 'planFeatures.feature']);
+    }
+
+    public function updatePlanFeatures(int $id, array $items): SubscriptionPlan
+    {
+        $plan = SubscriptionPlan::findOrFail($id);
+        DB::transaction(function () use ($plan, $items) {
+            foreach ($items as $it) {
+                $f = Feature::where('code', $it['feature'])->firstOrFail();
+                PlanFeature::query()->upsert([[
+                    'plan_id' => $plan->id, 'feature_id' => $f->id,
+                    'value_bool' => $f->type === 'boolean' ? (int) (bool) $it['value'] : null,
+                    'value_int' => $f->type === 'limit' ? (int) $it['value'] : null,
+                    'value_string' => $f->type === 'enum' ? (string) $it['value'] : null,
+                ]], ['plan_id', 'feature_id'], ['value_bool', 'value_int', 'value_string']);
+            }
+        });
+        $this->entitlements->forget();
+        $this->audit->log('admin.plan.features', $plan, [], ['items' => $items]);
+        return $plan->fresh(['prices', 'planFeatures.feature']);
+    }
+
+    // ---------------- abbonamenti e pagamenti
+    public function subscriptions(array $p)
+    {
+        $q = Subscription::withoutGlobalScopes()->with(['plan:id,code,name', 'price', 'business:id,name,slug'])->orderByDesc('id');
+        if (! empty($p['status'])) { $q->where('status', $p['status']); }
+        if (! empty($p['plan'])) { $q->whereHas('plan', fn ($x) => $x->where('code', $p['plan'])); }
+        if (! empty($p['business_id'])) { $q->where('business_id', $p['business_id']); }
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    /** Assegnazione manuale di un piano (omaggio/accordo commerciale): nessun addebito, gateway 'manual'. */
+    public function assignPlan(int $businessId, string $planCode, ?string $until, User $by): Subscription
+    {
+        $b = Business::findOrFail($businessId);
+        $plan = SubscriptionPlan::where('code', $planCode)->firstOrFail();
+        return DB::transaction(function () use ($b, $plan, $until, $by) {
+            $cur = $this->entitlements->currentSubscription($b);
+            if ($cur && $cur->gateway === app(PaymentGateway::class)->name() && $cur->gateway_subscription_id) {
+                throw ApiException::conflict('GATEWAY_SUBSCRIPTION', 'L\'attivita\' ha un abbonamento a pagamento attivo: gestiscilo dal gateway');
+            }
+            Subscription::withoutGlobalScopes()->where('business_id', $b->id)->whereIn('status', ['incomplete', 'trialing', 'active', 'past_due'])->update(['status' => 'canceled', 'ended_at' => now()]);
+            $s = Subscription::create(['business_id' => $b->id, 'plan_id' => $plan->id, 'status' => 'active', 'gateway' => 'manual',
+                'current_period_start' => now(), 'current_period_end' => $until, 'cancel_at_period_end' => (bool) $until]);
+            $this->entitlements->forget($b->id);
+            $b->touch();
+            $this->audit->log('admin.subscription.assigned', $s, [], ['plan' => $plan->code, 'until' => $until], $b->id);
+            return $s;
+        });
+    }
+
+    public function payments(array $p)
+    {
+        $q = Payment::with('business:id,name')->orderByDesc('id');
+        if (! empty($p['status'])) { $q->where('status', $p['status']); }
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    public function refund(int $paymentId, ?int $amount, User $by): Payment
+    {
+        $p = Payment::findOrFail($paymentId);
+        if ($p->status !== 'succeeded' && $p->status !== 'partially_refunded') {
+            throw ApiException::conflict('NOT_REFUNDABLE', 'Il pagamento non e\' rimborsabile');
+        }
+        $gw = app(PaymentGateway::class);
+        if ($p->gateway !== $gw->name()) {
+            throw ApiException::conflict('NOT_REFUNDABLE', 'Pagamento non gestito dal gateway configurato');
+        }
+        $max = $p->amount_cents - $p->refunded_cents;
+        $amount = $amount ? min($amount, $max) : $max;
+        $res = $gw->refund($p->gateway_payment_id, $amount);
+        $ref = $p->refunded_cents + $res['amount_cents'];
+        $p->update(['refunded_cents' => $ref, 'status' => $ref >= $p->amount_cents ? 'refunded' : 'partially_refunded']);
+        $this->audit->log('admin.payment.refund', $p, [], ['amount_cents' => $amount], $p->business_id);
+        return $p;
+    }
+
+    public function invoices(array $p)
+    {
+        $q = Invoice::with('business:id,name')->orderByDesc('id');
+        if (! empty($p['year'])) { $q->where('fiscal_year', $p['year']); }
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    // ---------------- moderazione
+    public function reviewsList(array $p)
+    {
+        $q = BusinessReview::withoutGlobalScopes()->with('business:id,name,slug')->orderByDesc('id');
+        $q->where('status', $p['status'] ?? 'pending');
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    public function moderateReview(int $id, string $status, ?string $note, User $by): BusinessReview
+    {
+        $r = BusinessReview::withoutGlobalScopes()->findOrFail($id);
+        $res = $this->reviews->moderate($r, $status, $note);
+        $this->audit->log('admin.review.'.$status, $r, [], ['note' => $note], $r->business_id);
+        return $res;
+    }
+
+    public function reports(array $p)
+    {
+        $q = Report::orderByDesc('id');
+        if (! empty($p['status'])) { $q->where('status', $p['status']); } else { $q->whereIn('status', ['open', 'in_review']); }
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    public function updateReport(int $id, array $data, User $by): Report
+    {
+        $r = Report::findOrFail($id);
+        $r->update($data + (in_array($data['status'], ['resolved', 'dismissed'], true) ? ['resolved_by' => $by->id, 'resolved_at' => now()] : []));
+        $this->audit->log('admin.report.'.$data['status'], $r, [], $data);
+        return $r;
+    }
+
+    public function websites(array $p)
+    {
+        $q = Website::withoutGlobalScopes()->with('business:id,name')->orderByDesc('id');
+        if (! empty($p['status'])) { $q->where('status', $p['status']); }
+        if (! empty($p['q'])) { $q->where('slug', 'like', $this->like($p['q'])); }
+        return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
+    }
+
+    public function suspendWebsite(int $id, bool $suspend, ?string $reason): Website
+    {
+        $w = Website::withoutGlobalScopes()->findOrFail($id);
+        $w->update(['status' => $suspend ? 'suspended' : ($w->published_version_id ? 'published' : 'draft')]);
+        $this->audit->log('admin.website.'.($suspend ? 'suspended' : 'restored'), $w, [], ['reason' => $reason], $w->business_id);
+        return $w;
+    }
+
+    public function searchLogs(array $p)
+    {
+        $q = SearchLog::orderByDesc('id');
+        if (! empty($p['zero_results'])) { $q->where('results_count', 0); }
+        if (! empty($p['q'])) { $q->where('normalized_query', 'like', $this->like($p['q'])); }
+        return $q->paginate(min(200, (int) ($p['per_page'] ?? 50)));
+    }
+
+    public function auditLogs(array $p)
+    {
+        $q = AuditLog::orderByDesc('id');
+        foreach (['user_id', 'business_id'] as $k) { if (! empty($p[$k])) { $q->where($k, $p[$k]); } }
+        if (! empty($p['action'])) { $q->where('action', 'like', str_replace(['%', '_'], ['\%', '\_'], $p['action']).'%'); }
+        $page = $q->paginate(min(200, (int) ($p['per_page'] ?? 50)));
+        $page->getCollection()->transform(fn ($a) => array_merge($a->toArray(), ['ip_address' => $a->ip_address ? @inet_ntop($a->ip_address) : null]));
+        return $page;
+    }
+
+
+}

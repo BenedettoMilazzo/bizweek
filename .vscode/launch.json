@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend: Xdebug (ascolto)",
+      "type": "php",
+      "request": "launch",
+      "port": 9003,
+      "pathMappings": { "${workspaceFolder}/backend": "${workspaceFolder}/backend" }
+    },
+    {
+      "name": "Backend: PHPUnit con Xdebug",
+      "type": "php",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/artisan",
+      "args": ["test"],
+      "cwd": "${workspaceFolder}/backend",
+      "port": 0,
+      "runtimeArgs": ["-dxdebug.start_with_request=yes"],
+      "env": { "XDEBUG_MODE": "debug,develop", "XDEBUG_CONFIG": "client_port=${port}" }
+    },
+    {
+      "name": "Frontend: Chrome su ng serve (4200)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:4200",
+      "webRoot": "${workspaceFolder}/frontend",
+      "preLaunchTask": "Frontend: ng serve"
+    },
+    {
+      "name": "Frontend: server SSR (Node)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/frontend/dist/frontend/server/main.js",
+      "cwd": "${workspaceFolder}/frontend",
+      "env": { "PORT": "4000" },
+      "preLaunchTask": "Frontend: build SSR (dev)",
+      "outFiles": ["${workspaceFolder}/frontend/dist/frontend/server/**/*.js"]
+    }
+  ],
+  "compounds": [
+    { "name": "Full stack (Xdebug + Chrome)", "configurations": ["Backend: Xdebug (ascolto)", "Frontend: Chrome su ng serve (4200)"] }
+  ]
+}

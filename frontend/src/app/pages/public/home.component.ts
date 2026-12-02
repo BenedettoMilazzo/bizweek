@@ -1,0 +1,407 @@
+import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { COMMON, SHARED } from '../../shared/shared';
+import { ApiService } from '../../core/api.service';
+import { SiteSettings } from '../../core/site-settings.service';
+import { environment } from '../../../environments/environment';
+import { SeoService } from '../../core/seo.service';
+@Component({
+  selector: 'ins-home', standalone: true, imports: [...COMMON, ...SHARED, FormsModule],
+  styles: [`
+    .hero-wrap { padding: 0 0 1.25rem; }
+    .hero {
+      background:
+        linear-gradient(145deg, rgba(14,26,51,.92) 0%, rgba(30,27,75,.88) 48%, rgba(45,70,230,.78) 100%),
+        radial-gradient(ellipse 70% 80% at 85% 20%, rgba(255,106,61,.45), transparent 55%),
+        var(--brand-night, #0E1A33);
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+      border-radius: 0 0 36px 36px;
+      padding: 3.5rem 0 5rem;
+      min-height: clamp(380px, 52vw, 520px);
+      display: flex; align-items: center;
+    }
+    .hero::before {
+      content: ''; position: absolute; left: -60px; bottom: -80px;
+      width: 380px; height: 380px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,201,60,.28), transparent 68%);
+      pointer-events: none;
+    }
+    .hero::after {
+      content: ''; position: absolute; inset: 0;
+      background:
+        linear-gradient(180deg, transparent 60%, rgba(14,26,51,.35)),
+        repeating-linear-gradient(-12deg, transparent, transparent 18px, rgba(255,255,255,.015) 18px, rgba(255,255,255,.015) 19px);
+      pointer-events: none;
+    }
+    .hero-inner { position: relative; z-index: 1; width: 100%; }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: .4rem;
+      background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22);
+      border-radius: 999px; padding: .4rem .95rem; font-size: .8rem; font-weight: 700;
+      margin-bottom: 1.15rem; backdrop-filter: blur(8px);
+    }
+    .hero h1 {
+      font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+      font-size: clamp(2.15rem, 5vw, 3.5rem); font-weight: 800;
+      line-height: 1.05; letter-spacing: -.03em; margin-bottom: 1.1rem;
+      text-shadow: 0 8px 28px rgba(0,0,0,.25);
+    }
+    .hero h1 .hl {
+      background: linear-gradient(90deg, #FFC93C, #FF6A3D);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero .lead { opacity: .82; max-width: 36rem; font-size: 1.05rem; line-height: 1.55; }
+    .hero .btn-warning {
+      border: 0; box-shadow: 0 8px 20px rgba(255,201,60,.28);
+    }
+    .hero .hero-actions .btn { min-width: 9.5rem; }
+    .searchbox .btn {
+      font-size: .9rem; font-weight: 650; padding: .6rem 1.15rem;
+      align-self: stretch; white-space: nowrap;
+    }
+    .cta-band .btn { font-size: .9rem; font-weight: 650; padding: .55rem 1.1rem; }
+    .owner-card {
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 1.35rem; padding: 1.65rem 1.5rem;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 20px 48px rgba(0,0,0,.18);
+    }
+    .owner-card .stat-row {
+      display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.1rem;
+    }
+    .owner-card .stat {
+      flex: 1; min-width: 5.5rem; background: rgba(255,255,255,.08);
+      border-radius: .85rem; padding: .65rem .75rem; text-align: center;
+    }
+    .owner-card .stat strong { display: block; font-size: 1.15rem; font-weight: 800; }
+    .owner-card .stat span { font-size: .72rem; opacity: .7; }
+    .search-lift {
+      margin-top: -2.5rem; position: relative; z-index: 2;
+    }
+    .searchbox {
+      background: #fff; border-radius: 1.25rem; padding: .85rem;
+      box-shadow: 0 24px 56px rgba(14,26,51,.2);
+      border: 1px solid rgba(226,232,240,.9);
+    }
+    .searchbox input { border: 0; box-shadow: none !important; }
+    .searchbox .field {
+      display: flex; align-items: center; gap: .5rem;
+      padding: .45rem .75rem; flex: 1; min-width: 0;
+    }
+    .searchbox .field + .field { border-left: 1px solid var(--ins-line, #E2E8F0); }
+    .how .step {
+      border: 1px solid var(--ins-line, #E2E8F0); border-radius: 1.15rem;
+      background: #fff; padding: 1.45rem; height: 100%;
+      box-shadow: 0 8px 24px rgba(15,23,42,.04);
+      transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+    }
+    .how .step:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 16px 36px rgba(15,23,42,.1);
+      border-color: color-mix(in srgb, var(--brand-primary, #2D46E6) 22%, #E2E8F0);
+    }
+    .how .n {
+      width: 2.15rem; height: 2.15rem; border-radius: 999px;
+      background: rgba(45,70,230,.1); color: var(--ins-blue, #2D46E6);
+      display: grid; place-items: center; font-weight: 800; font-size: .85rem;
+    }
+    .cat-carousel { position: relative; }
+    .cat-track {
+      display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory;
+      scroll-behavior: smooth; padding: .35rem .15rem 1rem;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    .cat-track::-webkit-scrollbar { display: none; }
+    .cat-slide {
+      flex: 0 0 min(78%, 280px); scroll-snap-align: start; min-width: 0;
+    }
+    @media (min-width: 576px) { .cat-slide { flex-basis: calc(50% - .5rem); } }
+    @media (min-width: 768px) { .cat-slide { flex-basis: calc(33.333% - .7rem); } }
+    @media (min-width: 992px) { .cat-slide { flex-basis: calc(25% - .75rem); } }
+    .cat-nav {
+      display: flex; gap: .45rem; align-items: center;
+    }
+    .cat-nav button {
+      width: 38px; height: 38px; border-radius: 999px; border: 1px solid #E2E8F0;
+      background: #fff; color: var(--brand-night, #0E1A33);
+      display: grid; place-items: center; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(15,23,42,.08);
+      transition: background .15s ease, color .15s ease, border-color .15s ease;
+    }
+    .cat-nav button:hover {
+      background: var(--brand-primary, #2D46E6); color: #fff; border-color: transparent;
+    }
+    .cat-nav button:disabled { opacity: .4; cursor: default; pointer-events: none; }
+    .cat-card {
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 1.15rem;
+      color: inherit; text-decoration: none; height: 100%;
+      transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+      box-shadow: 0 8px 22px rgba(14,26,51,.05);
+    }
+    .cat-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 16px 36px rgba(14,26,51,.12);
+      border-color: color-mix(in srgb, var(--brand-primary, #2D46E6) 22%, #E2E8F0);
+      color: inherit;
+    }
+    .cat-card .thumb {
+      position: relative; aspect-ratio: 16/10; background:
+        linear-gradient(135deg, #1E1B4B, #2D46E6);
+      overflow: hidden;
+    }
+    .cat-card .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cat-card .thumb .ic-fallback {
+      position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.85);
+    }
+    .cat-card .body {
+      display: flex; gap: .75rem; align-items: center;
+      padding: .95rem 1.05rem;
+    }
+    .cat-card .ic {
+      width: 40px; height: 40px; border-radius: .75rem; flex-shrink: 0;
+      background: rgba(45,70,230,.08); color: var(--ins-blue, #2D46E6);
+      display: grid; place-items: center;
+    }
+    .cta-band {
+      background: linear-gradient(120deg, #312e81, #2D46E6 55%, #1e1b4b);
+      color: #fff; border-radius: 1.5rem;
+      box-shadow: 0 20px 48px rgba(45,70,230,.2);
+    }
+    .sec-band { padding: 3rem 0; }
+    .sec-band.bg-soft {
+      background:
+        radial-gradient(ellipse 60% 50% at 0% 0%, rgba(45,70,230,.05), transparent 55%),
+        #F1F5F9;
+    }
+    .sec-band.bg-white { background: #fff; }
+    .sec-band.bg-mist {
+      background:
+        radial-gradient(ellipse 50% 45% at 100% 100%, rgba(255,106,61,.05), transparent 50%),
+        #F8FAFC;
+    }
+    .sec-head {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 1rem; margin-bottom: 1.35rem;
+    }
+    .sec-head .sec-title {
+      font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+      font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+      font-weight: 800; letter-spacing: -.03em; line-height: 1.2;
+      color: var(--brand-night, #0E1A33); margin: 0;
+      position: relative; padding-bottom: .55rem;
+    }
+    .sec-head .sec-title::after {
+      content: ''; position: absolute; left: 0; bottom: 0;
+      width: 2.4rem; height: 3px; border-radius: 999px;
+      background: linear-gradient(90deg, var(--brand-accent, #FF6A3D), var(--brand-primary, #2D46E6));
+    }
+    .sec-head .sec-link {
+      font-size: .85rem; font-weight: 700; color: var(--brand-primary, #2D46E6);
+      text-decoration: none; white-space: nowrap; padding-bottom: .55rem;
+    }
+    .sec-head .sec-link:hover { color: var(--brand-accent, #FF6A3D); }
+    .cta-band .sec-title {
+      font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+      font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+      font-weight: 800; letter-spacing: -.03em; margin: 0 0 .35rem;
+      color: #fff;
+    }
+    .cta-band .sec-title::after { display: none; }
+  `],
+  template: `
+  <div class="hero-wrap">
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="row g-4 align-items-center">
+          <div class="col-lg-7">
+            <span class="hero-badge">
+              <lucide-icon name="sparkles" [size]="15"></lucide-icon>
+              {{ data?.stats?.businesses || 0 }} attivita' pronte da scoprire
+            </span>
+            <h1>Scopri le migliori <span class="hl">attivita' vicino a te</span></h1>
+            <p class="lead mb-4">Orari, contatti, recensioni e il sito web di ogni attivita' locale, in un unico posto.</p>
+            <div class="d-flex flex-wrap gap-2 hero-actions">
+              <a routerLink="/attivita" class="btn btn-warning">Esplora la directory</a>
+              <a routerLink="/categorie" class="btn btn-outline-light">Sfoglia categorie</a>
+            </div>
+          </div>
+          <div class="col-lg-5" insReveal="right" [revealDelay]="80">
+            <div class="owner-card">
+              <div class="fw-bold mb-1 fs-5">Hai un'attivita'?</div>
+              <p class="fs-7 opacity-75 mb-3">Crea la scheda gratis, scegli un piano e pubblica il tuo sito con dominio dedicato.</p>
+              <div class="d-flex flex-wrap gap-2">
+                <a routerLink="/registrati" class="btn btn-accent">Registrati gratis</a>
+                <a routerLink="/prezzi" class="btn btn-outline-light btn-sm">Scegli il piano</a>
+              </div>
+              <div class="stat-row" *ngIf="data?.stats">
+                <div class="stat"><strong>{{ data.stats.businesses || 0 }}</strong><span>attivita'</span></div>
+                <div class="stat"><strong>{{ data.stats.categories || 0 }}</strong><span>categorie</span></div>
+                <div class="stat"><strong>24/7</strong><span>online</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="container search-lift">
+      <form class="searchbox d-flex flex-column flex-md-row align-items-stretch gap-2 gap-md-0" (ngSubmit)="go()">
+        <div class="field flex-grow-1">
+          <lucide-icon name="search" class="text-muted" [size]="18"></lucide-icon>
+          <input class="form-control" name="q" [(ngModel)]="q" placeholder="Cosa cerchi? pizzeria, dentista, idraulico..." aria-label="Cosa">
+        </div>
+        <div class="field flex-grow-1">
+          <lucide-icon name="map-pin" class="text-muted" [size]="18"></lucide-icon>
+          <input class="form-control" name="where" [(ngModel)]="where" placeholder="Dove? es. Catania" aria-label="Dove" list="places" (input)="suggest()">
+          <datalist id="places"><option *ngFor="let p of places" [value]="p.slug">{{ p.name }} ({{ p.province }})</option></datalist>
+        </div>
+        <button class="btn btn-warning" type="submit">Cerca adesso</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="container">
+    <ins-spinner *ngIf="loading && !data"></ins-spinner>
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" *ngIf="error" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="btn btn-sm btn-outline-dark" (click)="loadHome()" [disabled]="loading">Riprova</button>
+    </div>
+  </div>
+
+  <section class="sec-band bg-white how" insReveal>
+    <div class="container">
+      <div class="sec-head"><h2 class="sec-title">Come funziona</h2></div>
+      <div class="row g-3">
+        <div class="col-md-4" insReveal="up" [revealDelay]="40"><div class="step"><div class="n mb-2">1</div><div class="fw-semibold">Cerca</div><p class="fs-7 text-muted mb-0">Testo, categoria o zona: trova chi c'e' vicino a te.</p></div></div>
+        <div class="col-md-4" insReveal="up" [revealDelay]="120"><div class="step"><div class="n mb-2">2</div><div class="fw-semibold">Consulta</div><p class="fs-7 text-muted mb-0">Orari, contatti, galleria, servizi e recensioni verificate.</p></div></div>
+        <div class="col-md-4" insReveal="up" [revealDelay]="200"><div class="step"><div class="n mb-2">3</div><div class="fw-semibold">Contatta</div><p class="fs-7 text-muted mb-0">Telefono, WhatsApp, messaggio o prenotazione dalla scheda.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec-band bg-soft" *ngIf="data?.categories?.length" insReveal>
+    <div class="container">
+      <div class="sec-head">
+        <h2 class="sec-title">Categorie in primo piano</h2>
+        <div class="d-flex align-items-center gap-2">
+          <div class="cat-nav">
+            <button type="button" (click)="scrollCats(-1)" aria-label="Categorie precedenti"><lucide-icon name="chevron-left" [size]="18"></lucide-icon></button>
+            <button type="button" (click)="scrollCats(1)" aria-label="Categorie successive"><lucide-icon name="chevron-right" [size]="18"></lucide-icon></button>
+          </div>
+          <a routerLink="/categorie" class="sec-link d-none d-sm-inline">Tutte le categorie</a>
+        </div>
+      </div>
+      <div class="cat-carousel">
+        <div class="cat-track" #catTrack>
+          <div class="cat-slide" *ngFor="let c of data.categories; let i = index" insReveal="up" [revealDelay]="i * 60">
+            <a class="cat-card" [routerLink]="['/categorie', c.slug]">
+              <div class="thumb">
+                <img *ngIf="c.image_url" [src]="c.image_url" [alt]="c.name" loading="lazy">
+                <span class="ic-fallback" *ngIf="!c.image_url"><lucide-icon [name]="c.icon || 'store'" [size]="32"></lucide-icon></span>
+              </div>
+              <div class="body">
+                <span class="ic"><lucide-icon [name]="c.icon || 'store'" [size]="18"></lucide-icon></span>
+                <span>
+                  <span class="fw-semibold d-block">{{ c.name }}</span>
+                  <span class="fs-7 text-muted">{{ c.businesses_count }} attivita'</span>
+                </span>
+              </div>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="text-center mt-1 d-sm-none"><a routerLink="/categorie" class="sec-link">Tutte le categorie</a></div>
+    </div>
+  </section>
+
+  <section class="sec-band bg-white" *ngIf="data?.featured?.length" insReveal>
+    <div class="container">
+      <div class="sec-head"><h2 class="sec-title">In evidenza</h2></div>
+      <div class="row g-3"><div class="col-sm-6 col-lg-3" *ngFor="let b of data.featured; let i = index" insReveal="up" [revealDelay]="i * 70"><ins-business-card [b]="b"></ins-business-card></div></div>
+    </div>
+  </section>
+
+  <section class="sec-band bg-mist" *ngIf="data?.recent?.length" insReveal>
+    <div class="container">
+      <div class="sec-head"><h2 class="sec-title">Appena arrivate</h2></div>
+      <div class="row g-3"><div class="col-sm-6 col-lg-3" *ngFor="let b of data.recent | slice:0:8; let i = index" insReveal="up" [revealDelay]="i * 55"><ins-business-card [b]="b"></ins-business-card></div></div>
+    </div>
+  </section>
+
+  <section class="sec-band bg-white" *ngIf="data?.top_rated?.length" insReveal>
+    <div class="container">
+      <div class="sec-head"><h2 class="sec-title">Le piu' apprezzate</h2></div>
+      <div class="row g-3"><div class="col-sm-6 col-lg-3" *ngFor="let b of data.top_rated | slice:0:4; let i = index" insReveal="up" [revealDelay]="i * 70"><ins-business-card [b]="b"></ins-business-card></div></div>
+    </div>
+  </section>
+
+  <div class="container py-4 mb-2">
+    <section class="cta-band p-4 p-lg-5 d-lg-flex align-items-center justify-content-between gap-4" insReveal="scale">
+      <div>
+        <h2 class="sec-title">Hai un'attivita'? Mettila sulla mappa.</h2>
+        <p class="mb-0 opacity-75">Scheda gratuita, poi sito web professionale con il tuo dominio quando vuoi.</p>
+      </div>
+      <div class="mt-3 mt-lg-0 d-flex flex-wrap gap-2">
+        <a routerLink="/registrati" class="btn btn-light">Inizia gratis</a>
+        <a routerLink="/prezzi" class="btn btn-outline-light">Vedi i piani</a>
+      </div>
+    </section>
+  </div>`,
+})
+export class HomeComponent implements OnInit {
+  @ViewChild('catTrack') catTrack?: ElementRef<HTMLElement>;
+  data: any; error = ''; loading = false; q = ''; where = ''; places: any[] = [];
+  constructor(private api: ApiService, private router: Router, private seo: SeoService, private settings: SiteSettings) {}
+  scrollCats(dir: number) {
+    const el = this.catTrack?.nativeElement;
+    if (!el) { return; }
+    const slide = el.querySelector('.cat-slide') as HTMLElement | null;
+    const step = slide ? slide.offsetWidth + 16 : Math.max(240, el.clientWidth * 0.75);
+    el.scrollBy({ left: dir * step, behavior: 'smooth' });
+  }
+  ngOnInit() {
+    const s = this.settings, name = s.get<string>('site.name', 'BizWeek');
+    const sameAs = ['facebook', 'instagram', 'linkedin', 'x', 'youtube', 'tiktok'].map(k => s.get<string>('social.' + k)).filter(Boolean);
+    const org: any = { '@context': 'https://schema.org', '@type': 'Organization', name: s.get('company.legal_name', name), url: environment.siteUrl };
+    if (s.get('brand.logo')) { org.logo = s.get('brand.logo'); }
+    if (s.get('site.support_email')) { org.email = s.get('site.support_email'); }
+    if (s.get('site.support_phone')) { org.telephone = s.get('site.support_phone'); }
+    if (s.get('company.vat_number')) { org.vatID = s.get('company.vat_number'); }
+    if (s.get('company.address')) {
+      org.address = {
+        '@type': 'PostalAddress',
+        streetAddress: s.get('company.address'),
+        postalCode: s.get('company.postal_code'),
+        addressLocality: s.get('company.city'),
+        addressRegion: s.get('company.province'),
+        addressCountry: 'IT',
+      };
+    }
+    if (sameAs.length) { org.sameAs = sameAs; }
+    this.seo.set({
+      title: s.get('seo.home_title', name + ' - Scopri le migliori attivita\' vicino a te'),
+      description: s.get('seo.default_description', 'Cerca ristoranti, professionisti, negozi e servizi vicino a te: orari, contatti, recensioni e siti web.'),
+      path: '/',
+      jsonLd: org,
+    });
+    this.loadHome();
+  }
+  loadHome() {
+    this.loading = true;
+    this.error = '';
+    this.api.get('/public/home').subscribe({
+      next: d => { this.data = d; this.loading = false; this.error = ''; },
+      error: () => { this.loading = false; this.error = 'Impossibile caricare i contenuti. Controlla la connessione e riprova.'; },
+    });
+  }
+  suggest() {
+    if (this.where.length < 2) { return; }
+    this.api.get<any>('/public/search/suggest', { q: this.where }).subscribe(d => this.places = d.places || []);
+  }
+  go() { this.router.navigate(['/cerca'], { queryParams: { q: this.q || null, where: this.where || null } }); }
+}

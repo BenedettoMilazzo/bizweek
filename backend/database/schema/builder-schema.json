@@ -1,0 +1,6063 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.insegna.site/builder/v1/site.schema.json",
+  "title": "Insegna Website Builder - documento sito v1",
+  "description": "Struttura del sito salvata come JSON validato. Contiene SOLO layout, contenuti statici e riferimenti (binding) ai dati aziendali: i dati dell'attivita' restano nelle tabelle del gestionale.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "website",
+    "theme",
+    "pages"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "website": {
+      "type": "object",
+      "properties": {
+        "uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "businessRef": {
+          "type": "string",
+          "format": "uuid",
+          "description": "uuid dell'attivita (solo riferimento)"
+        },
+        "templateCode": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "uuid",
+        "businessRef"
+      ],
+      "additionalProperties": false
+    },
+    "theme": {
+      "$ref": "#/$defs/theme"
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/page"
+      },
+      "minItems": 1,
+      "maxItems": 50
+    }
+  },
+  "$defs": {
+    "nodeId": {
+      "type": "string",
+      "pattern": "^n_[A-Za-z0-9]{6,32}$",
+      "description": "id univoco del nodo (nanoid)"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^(#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})|token:(primary|secondary|accent|background|surface|text|muted))$"
+    },
+    "mediaRef": {
+      "type": "object",
+      "properties": {
+        "mediaId": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 191
+        }
+      },
+      "required": [
+        "mediaId"
+      ],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "page",
+            "url",
+            "anchor",
+            "phone",
+            "email",
+            "whatsapp",
+            "business"
+          ]
+        },
+        "pageId": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https?://[^\\s<>\"']+$"
+        },
+        "anchor": {
+          "type": "string",
+          "maxLength": 60,
+          "minLength": 1,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 191
+        },
+        "businessAction": {
+          "enum": [
+            "call",
+            "whatsapp",
+            "email",
+            "directions",
+            "website"
+          ]
+        },
+        "newTab": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "url"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "page"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "pageId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "anchor"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "anchor"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "business"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "businessAction"
+            ]
+          }
+        }
+      ]
+    },
+    "richInline": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 5000,
+              "minLength": 1
+            },
+            "marks": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "bold",
+                      "italic",
+                      "underline",
+                      "strike"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "link"
+                      },
+                      "link": {
+                        "$ref": "#/$defs/link"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "link"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "minItems": 0,
+              "maxItems": 5
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "hardBreak"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "richText": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "doc"
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "paragraph"
+                  },
+                  "content": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/richInline"
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "bulletList",
+                      "orderedList"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/richInline"
+                          },
+                          "minItems": 0,
+                          "maxItems": 200
+                        }
+                      },
+                      "required": [
+                        "content"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "type",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "blockquote"
+                  },
+                  "content": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/richInline"
+                    },
+                    "minItems": 0,
+                    "maxItems": 200
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "type",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "socialNetwork": {
+      "enum": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "linkedin",
+        "youtube",
+        "x",
+        "pinterest",
+        "tripadvisor",
+        "google_business",
+        "threads",
+        "telegram"
+      ]
+    },
+    "menuItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "link": {
+          "$ref": "#/$defs/link"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/menuItem"
+          },
+          "minItems": 0,
+          "maxItems": 15
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    "formField": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 40,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "enum": [
+            "text",
+            "email",
+            "tel",
+            "textarea",
+            "select",
+            "checkbox",
+            "date"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "placeholder": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "minItems": 0,
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "styleProps": {
+      "type": "object",
+      "properties": {
+        "margin": {
+          "type": "object",
+          "properties": {
+            "top": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            },
+            "right": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            },
+            "bottom": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            },
+            "left": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "padding": {
+          "type": "object",
+          "properties": {
+            "top": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            },
+            "right": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            },
+            "bottom": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            },
+            "left": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "textAlign": {
+          "enum": [
+            "left",
+            "center",
+            "right",
+            "justify"
+          ]
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "backgroundColor": {
+          "$ref": "#/$defs/color"
+        },
+        "typography": {
+          "type": "object",
+          "properties": {
+            "font": {
+              "enum": [
+                "heading",
+                "body"
+              ]
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 120
+            },
+            "weight": {
+              "enum": [
+                300,
+                400,
+                500,
+                600,
+                700,
+                800,
+                900
+              ]
+            },
+            "lineHeight": {
+              "type": "number",
+              "minimum": 0.8,
+              "maximum": 3
+            },
+            "letterSpacing": {
+              "type": "number",
+              "minimum": -0.1,
+              "maximum": 0.5
+            },
+            "transform": {
+              "enum": [
+                "none",
+                "uppercase",
+                "capitalize"
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "border": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "style": {
+              "enum": [
+                "none",
+                "solid",
+                "dashed",
+                "dotted"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "radius": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "shadow": {
+          "enum": [
+            "none",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ]
+        },
+        "maxWidth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2400
+        },
+        "minHeight": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "styles": {
+      "type": "object",
+      "properties": {
+        "desktop": {
+          "$ref": "#/$defs/styleProps"
+        },
+        "tablet": {
+          "$ref": "#/$defs/styleProps"
+        },
+        "mobile": {
+          "$ref": "#/$defs/styleProps"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "visibility": {
+      "type": "object",
+      "properties": {
+        "desktop": {
+          "type": "boolean",
+          "default": true
+        },
+        "tablet": {
+          "type": "boolean",
+          "default": true
+        },
+        "mobile": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "business.name",
+            "business.shortDescription",
+            "business.description",
+            "business.legalName",
+            "business.vatNumber",
+            "business.logo",
+            "business.cover",
+            "business.rating",
+            "business.reviewsCount",
+            "business.primaryCategory",
+            "contacts.phone",
+            "contacts.mobile",
+            "contacts.whatsapp",
+            "contacts.email",
+            "contacts.website",
+            "location.primary.address",
+            "location.primary.city",
+            "location.primary.geo"
+          ]
+        },
+        "fallback": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "format": {
+          "enum": [
+            "raw",
+            "uppercase",
+            "phone-international",
+            "phone-local"
+          ]
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "theme": {
+      "type": "object",
+      "properties": {
+        "colors": {
+          "type": "object",
+          "properties": {
+            "primary": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "secondary": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "accent": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "background": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "surface": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "muted": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            }
+          },
+          "required": [
+            "primary",
+            "background",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "typography": {
+          "type": "object",
+          "properties": {
+            "headingFont": {
+              "enum": [
+                "Inter",
+                "Plus Jakarta Sans",
+                "Manrope",
+                "DM Sans",
+                "Poppins",
+                "Lora",
+                "Playfair Display",
+                "Merriweather",
+                "Montserrat",
+                "Nunito",
+                "Cormorant Garamond",
+                "Space Grotesk"
+              ]
+            },
+            "bodyFont": {
+              "enum": [
+                "Inter",
+                "Plus Jakarta Sans",
+                "Manrope",
+                "DM Sans",
+                "Poppins",
+                "Lora",
+                "Playfair Display",
+                "Merriweather",
+                "Montserrat",
+                "Nunito",
+                "Cormorant Garamond",
+                "Space Grotesk"
+              ]
+            },
+            "baseSize": {
+              "type": "integer",
+              "minimum": 14,
+              "maximum": 20,
+              "default": 16
+            },
+            "scale": {
+              "type": "number",
+              "minimum": 1.1,
+              "maximum": 1.5,
+              "default": 1.25
+            }
+          },
+          "required": [
+            "headingFont",
+            "bodyFont"
+          ],
+          "additionalProperties": false
+        },
+        "radius": {
+          "enum": [
+            "none",
+            "sm",
+            "md",
+            "lg",
+            "xl",
+            "full"
+          ],
+          "default": "md"
+        },
+        "spacing": {
+          "enum": [
+            "compact",
+            "normal",
+            "relaxed"
+          ],
+          "default": "normal"
+        },
+        "buttonStyle": {
+          "enum": [
+            "solid",
+            "outline",
+            "soft"
+          ],
+          "default": "solid"
+        },
+        "mode": {
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "default": "light"
+        }
+      },
+      "required": [
+        "colors",
+        "typography"
+      ],
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "enum": [
+            "it",
+            "en",
+            "de",
+            "fr",
+            "es"
+          ],
+          "default": "it"
+        },
+        "favicon": {
+          "$ref": "#/$defs/mediaRef"
+        },
+        "cookieBanner": {
+          "type": "boolean",
+          "default": true
+        },
+        "analytics": {
+          "type": "object",
+          "properties": {
+            "ga4MeasurementId": {
+              "type": "string",
+              "pattern": "^G-[A-Z0-9]{4,20}$"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "headerNodeId": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "footerNodeId": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "showPlatformBadge": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "seo": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 70
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 170
+        },
+        "noindex": {
+          "type": "boolean",
+          "default": false
+        },
+        "ogImage": {
+          "$ref": "#/$defs/mediaRef"
+        },
+        "canonicalPath": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^/"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "page": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 150,
+          "pattern": "^/([a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*)?$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 150,
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "home",
+            "about",
+            "services",
+            "products",
+            "gallery",
+            "contacts",
+            "reviews",
+            "faq",
+            "custom"
+          ]
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "published",
+            "hidden"
+          ],
+          "default": "draft"
+        },
+        "inMenu": {
+          "type": "boolean",
+          "default": true
+        },
+        "seo": {
+          "$ref": "#/$defs/seo"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rootNode"
+          },
+          "minItems": 0,
+          "maxItems": 80
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "type",
+        "sections"
+      ],
+      "additionalProperties": false
+    },
+    "cmp-section": {
+      "type": "object",
+      "title": "Sezione",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "section"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "anchor": {
+              "type": "string",
+              "maxLength": 60,
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "fullWidth": {
+              "type": "boolean",
+              "default": false
+            },
+            "background": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "media": {
+                  "$ref": "#/$defs/mediaRef"
+                },
+                "overlayOpacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.9,
+                  "default": 0
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "minHeight": {
+              "enum": [
+                "auto",
+                "50vh",
+                "75vh",
+                "100vh"
+              ],
+              "default": "auto"
+            },
+            "verticalAlign": {
+              "enum": [
+                "top",
+                "center",
+                "bottom"
+              ],
+              "default": "top"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/childNode"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "rows-3"
+    },
+    "cmp-container": {
+      "type": "object",
+      "title": "Contenitore",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "container"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "maxWidth": {
+              "enum": [
+                "sm",
+                "md",
+                "lg",
+                "xl",
+                "fluid"
+              ],
+              "default": "lg"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/childNode"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "square-dashed"
+    },
+    "cmp-row": {
+      "type": "object",
+      "title": "Riga",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "row"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "gap": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 96,
+              "default": 24
+            },
+            "align": {
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "stretch"
+              ],
+              "default": "stretch"
+            },
+            "justify": {
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "between",
+                "around"
+              ],
+              "default": "start"
+            },
+            "wrap": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/columnNode"
+          },
+          "minItems": 1,
+          "maxItems": 12
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "columns-3"
+    },
+    "cmp-column": {
+      "type": "object",
+      "title": "Colonna",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "column"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "span": {
+              "type": "object",
+              "properties": {
+                "desktop": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12
+                },
+                "tablet": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12
+                },
+                "mobile": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12
+                }
+              },
+              "required": [
+                "desktop"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "span"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/childNode"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "panel-left"
+    },
+    "cmp-grid": {
+      "type": "object",
+      "title": "Griglia",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "grid"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "columns": {
+              "type": "object",
+              "properties": {
+                "desktop": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 6
+                },
+                "tablet": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 6
+                },
+                "mobile": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 6
+                }
+              },
+              "required": [
+                "desktop"
+              ],
+              "additionalProperties": false
+            },
+            "gap": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 96,
+              "default": 24
+            }
+          },
+          "required": [
+            "columns"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/childNode"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "layout-grid"
+    },
+    "cmp-spacer": {
+      "type": "object",
+      "title": "Spaziatore",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "spacer"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "height": {
+              "type": "object",
+              "properties": {
+                "desktop": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 400
+                },
+                "tablet": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 400
+                },
+                "mobile": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 400
+                }
+              },
+              "required": [
+                "desktop"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "height"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "move-vertical"
+    },
+    "cmp-divider": {
+      "type": "object",
+      "title": "Divisore",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "divider"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "style": {
+              "enum": [
+                "solid",
+                "dashed",
+                "dotted"
+              ],
+              "default": "solid"
+            },
+            "thickness": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 1
+            },
+            "widthPercent": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 100,
+              "default": 100
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Struttura",
+      "x-icon": "minus"
+    },
+    "cmp-heading": {
+      "type": "object",
+      "title": "Titolo",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "heading"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 300,
+              "minLength": 1
+            },
+            "level": {
+              "enum": [
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                "h6"
+              ],
+              "default": "h2"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.name",
+                        "business.shortDescription",
+                        "business.description",
+                        "business.legalName",
+                        "business.vatNumber",
+                        "business.rating",
+                        "business.reviewsCount",
+                        "business.primaryCategory",
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.address",
+                        "location.primary.city"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "heading"
+    },
+    "cmp-text": {
+      "type": "object",
+      "title": "Testo",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "text"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "$ref": "#/$defs/richText"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "content": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.name",
+                        "business.shortDescription",
+                        "business.description",
+                        "business.legalName",
+                        "business.vatNumber",
+                        "business.rating",
+                        "business.reviewsCount",
+                        "business.primaryCategory",
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.address",
+                        "location.primary.city"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "pilcrow"
+    },
+    "cmp-image": {
+      "type": "object",
+      "title": "Immagine",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "image"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "media": {
+              "$ref": "#/$defs/mediaRef"
+            },
+            "aspectRatio": {
+              "enum": [
+                "auto",
+                "1:1",
+                "4:3",
+                "3:2",
+                "16:9"
+              ],
+              "default": "auto"
+            },
+            "objectFit": {
+              "enum": [
+                "cover",
+                "contain"
+              ],
+              "default": "cover"
+            },
+            "link": {
+              "$ref": "#/$defs/link"
+            },
+            "caption": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          "required": [
+            "media"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "media": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.logo",
+                        "business.cover"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "image"
+    },
+    "cmp-image-gallery": {
+      "type": "object",
+      "title": "Galleria immagini",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "image-gallery"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mediaRef"
+              },
+              "minItems": 1,
+              "maxItems": 60
+            },
+            "layout": {
+              "enum": [
+                "grid",
+                "masonry",
+                "carousel"
+              ],
+              "default": "grid"
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 6,
+              "default": 3
+            },
+            "lightbox": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "images"
+    },
+    "cmp-video": {
+      "type": "object",
+      "title": "Video",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "video"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "enum": [
+                        "youtube",
+                        "vimeo"
+                      ]
+                    },
+                    "videoId": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "videoId"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mediaId": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "mediaId"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "autoplay": {
+              "type": "boolean",
+              "default": false
+            },
+            "muted": {
+              "type": "boolean",
+              "default": true
+            },
+            "controls": {
+              "type": "boolean",
+              "default": true
+            },
+            "aspectRatio": {
+              "enum": [
+                "16:9",
+                "4:3",
+                "1:1",
+                "9:16"
+              ],
+              "default": "16:9"
+            }
+          },
+          "required": [
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "clapperboard"
+    },
+    "cmp-icon": {
+      "type": "object",
+      "title": "Icona",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "icon"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 12,
+              "maximum": 128,
+              "default": 32
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "link": {
+              "$ref": "#/$defs/link"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "star"
+    },
+    "cmp-button": {
+      "type": "object",
+      "title": "Pulsante",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "button"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "link": {
+              "$ref": "#/$defs/link"
+            },
+            "variant": {
+              "enum": [
+                "primary",
+                "secondary",
+                "outline",
+                "ghost",
+                "link"
+              ],
+              "default": "primary"
+            },
+            "size": {
+              "enum": [
+                "sm",
+                "md",
+                "lg"
+              ],
+              "default": "md"
+            },
+            "icon": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "iconPosition": {
+              "enum": [
+                "start",
+                "end"
+              ],
+              "default": "start"
+            },
+            "fullWidth": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "label",
+            "link"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "link": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.geo"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "mouse-pointer-click"
+    },
+    "cmp-card": {
+      "type": "object",
+      "title": "Card",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "card"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 150
+            },
+            "body": {
+              "$ref": "#/$defs/richText"
+            },
+            "media": {
+              "$ref": "#/$defs/mediaRef"
+            },
+            "link": {
+              "$ref": "#/$defs/link"
+            },
+            "layout": {
+              "enum": [
+                "vertical",
+                "horizontal"
+              ],
+              "default": "vertical"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.name",
+                        "business.shortDescription",
+                        "business.description",
+                        "business.legalName",
+                        "business.vatNumber",
+                        "business.rating",
+                        "business.reviewsCount",
+                        "business.primaryCategory",
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.address",
+                        "location.primary.city"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "credit-card"
+    },
+    "cmp-accordion": {
+      "type": "object",
+      "title": "Accordion",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "accordion"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/nodeId"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                  },
+                  "content": {
+                    "$ref": "#/$defs/richText"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "content"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 50
+            },
+            "allowMultiple": {
+              "type": "boolean",
+              "default": false
+            },
+            "firstOpen": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "list-collapse"
+    },
+    "cmp-tabs": {
+      "type": "object",
+      "title": "Schede (tabs)",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "tabs"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/nodeId"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "minLength": 1
+                  },
+                  "content": {
+                    "$ref": "#/$defs/richText"
+                  }
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "content"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 12
+            },
+            "orientation": {
+              "enum": [
+                "horizontal",
+                "vertical"
+              ],
+              "default": "horizontal"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Contenuti",
+      "x-icon": "folder-kanban"
+    },
+    "cmp-business-logo": {
+      "type": "object",
+      "title": "Logo attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-logo"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "maxHeight": {
+              "type": "integer",
+              "minimum": 24,
+              "maximum": 300,
+              "default": 64
+            },
+            "link": {
+              "$ref": "#/$defs/link"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "business.logo",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "badge"
+    },
+    "cmp-business-name": {
+      "type": "object",
+      "title": "Nome attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-name"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "enum": [
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "p"
+              ],
+              "default": "h1"
+            },
+            "showVerifiedBadge": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "business.name",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "type"
+    },
+    "cmp-business-description": {
+      "type": "object",
+      "title": "Descrizione attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-description"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "enum": [
+                "short",
+                "full"
+              ],
+              "default": "full"
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5000,
+              "default": 0
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "business.description",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "align-left"
+    },
+    "cmp-business-phone": {
+      "type": "object",
+      "title": "Telefono attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-phone"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "contactType": {
+              "enum": [
+                "phone",
+                "mobile",
+                "whatsapp"
+              ],
+              "default": "phone"
+            },
+            "asButton": {
+              "type": "boolean",
+              "default": false
+            },
+            "showIcon": {
+              "type": "boolean",
+              "default": true
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "contacts.phone",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "phone"
+    },
+    "cmp-business-contacts": {
+      "type": "object",
+      "title": "Contatti attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-contacts"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "phone",
+                  "mobile",
+                  "whatsapp",
+                  "email",
+                  "website",
+                  "pec"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 6,
+              "uniqueItems": true
+            },
+            "locationId": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "primary",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ],
+              "default": "primary"
+            },
+            "layout": {
+              "enum": [
+                "list",
+                "inline",
+                "cards"
+              ],
+              "default": "list"
+            },
+            "showIcons": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "contacts",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "contact"
+    },
+    "cmp-business-address": {
+      "type": "object",
+      "title": "Indirizzo attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-address"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "locationId": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "primary",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ],
+              "default": "primary"
+            },
+            "format": {
+              "enum": [
+                "single-line",
+                "multi-line"
+              ],
+              "default": "multi-line"
+            },
+            "showDirectionsLink": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "locations",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "map-pin"
+    },
+    "cmp-business-opening-hours": {
+      "type": "object",
+      "title": "Orari di apertura",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-opening-hours"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "locationId": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "primary",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ],
+              "default": "primary"
+            },
+            "layout": {
+              "enum": [
+                "table",
+                "compact"
+              ],
+              "default": "table"
+            },
+            "highlightToday": {
+              "type": "boolean",
+              "default": true
+            },
+            "showOpenNowBadge": {
+              "type": "boolean",
+              "default": true
+            },
+            "includeSpecialHours": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "openingHours",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "clock"
+    },
+    "cmp-business-map": {
+      "type": "object",
+      "title": "Mappa attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-map"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "locationId": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "primary",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ],
+              "default": "primary"
+            },
+            "zoom": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 20,
+              "default": 15
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 800,
+              "default": 360
+            },
+            "showDirectionsButton": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "locations",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "map"
+    },
+    "cmp-business-services": {
+      "type": "object",
+      "title": "Servizi",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-services"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "layout": {
+              "enum": [
+                "grid",
+                "list",
+                "cards"
+              ],
+              "default": "cards"
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "default": 3
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12
+            },
+            "selection": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 0,
+              "maxItems": 100,
+              "uniqueItems": true
+            },
+            "showPrices": {
+              "type": "boolean",
+              "default": true
+            },
+            "showImages": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "services",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "briefcase"
+    },
+    "cmp-business-products": {
+      "type": "object",
+      "title": "Prodotti",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-products"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "layout": {
+              "enum": [
+                "grid",
+                "list",
+                "cards"
+              ],
+              "default": "grid"
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "default": 3
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12
+            },
+            "selection": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 0,
+              "maxItems": 100,
+              "uniqueItems": true
+            },
+            "showPrices": {
+              "type": "boolean",
+              "default": true
+            },
+            "showAvailability": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "products",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "package"
+    },
+    "cmp-business-reviews": {
+      "type": "object",
+      "title": "Recensioni",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-reviews"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 6
+            },
+            "minRating": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "default": 1
+            },
+            "sort": {
+              "enum": [
+                "recent",
+                "best"
+              ],
+              "default": "recent"
+            },
+            "layout": {
+              "enum": [
+                "carousel",
+                "grid",
+                "list"
+              ],
+              "default": "carousel"
+            },
+            "showAverage": {
+              "type": "boolean",
+              "default": true
+            },
+            "showReplies": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "reviews",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "message-square-quote"
+    },
+    "cmp-business-social-links": {
+      "type": "object",
+      "title": "Link social",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-social-links"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "networks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/socialNetwork"
+              },
+              "minItems": 0,
+              "maxItems": 11,
+              "uniqueItems": true
+            },
+            "style": {
+              "enum": [
+                "icons",
+                "buttons"
+              ],
+              "default": "icons"
+            },
+            "shape": {
+              "enum": [
+                "circle",
+                "square",
+                "rounded"
+              ],
+              "default": "circle"
+            },
+            "size": {
+              "enum": [
+                "sm",
+                "md",
+                "lg"
+              ],
+              "default": "md"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "socialLinks",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "share-2"
+    },
+    "cmp-business-gallery": {
+      "type": "object",
+      "title": "Galleria attivita",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-gallery"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12
+            },
+            "layout": {
+              "enum": [
+                "grid",
+                "masonry",
+                "carousel"
+              ],
+              "default": "grid"
+            },
+            "columns": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 6,
+              "default": 3
+            },
+            "lightbox": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "gallery",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "gallery-horizontal"
+    },
+    "cmp-business-cta": {
+      "type": "object",
+      "title": "Azione rapida (CTA)",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-cta"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "enum": [
+                "call",
+                "whatsapp",
+                "email",
+                "directions",
+                "website",
+                "share"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "prefilledMessage": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "variant": {
+              "enum": [
+                "primary",
+                "secondary",
+                "outline"
+              ],
+              "default": "primary"
+            },
+            "size": {
+              "enum": [
+                "sm",
+                "md",
+                "lg"
+              ],
+              "default": "md"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "contacts",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "zap"
+    },
+    "cmp-business-info": {
+      "type": "object",
+      "title": "Scheda informativa",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "business-info"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "name",
+                  "description",
+                  "phone",
+                  "email",
+                  "address",
+                  "hours",
+                  "website",
+                  "vat"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true
+            },
+            "layout": {
+              "enum": [
+                "stacked",
+                "two-columns"
+              ],
+              "default": "stacked"
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-data-source": "business",
+      "x-category": "Aziendali dinamici",
+      "x-icon": "info"
+    },
+    "cmp-hero": {
+      "type": "object",
+      "title": "Hero",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "hero"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 150,
+              "minLength": 1
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "background": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "media": {
+                  "$ref": "#/$defs/mediaRef"
+                },
+                "overlayOpacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.9,
+                  "default": 0
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "height": {
+              "enum": [
+                "md",
+                "lg",
+                "full"
+              ],
+              "default": "lg"
+            },
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "default": "center"
+            },
+            "primaryButton": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "minLength": 1
+                },
+                "link": {
+                  "$ref": "#/$defs/link"
+                },
+                "variant": {
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "outline",
+                    "ghost"
+                  ],
+                  "default": "primary"
+                }
+              },
+              "required": [
+                "label",
+                "link"
+              ],
+              "additionalProperties": false
+            },
+            "secondaryButton": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "minLength": 1
+                },
+                "link": {
+                  "$ref": "#/$defs/link"
+                },
+                "variant": {
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "outline",
+                    "ghost"
+                  ],
+                  "default": "primary"
+                }
+              },
+              "required": [
+                "label",
+                "link"
+              ],
+              "additionalProperties": false
+            },
+            "showLogo": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.name",
+                        "business.shortDescription",
+                        "business.description",
+                        "business.legalName",
+                        "business.vatNumber",
+                        "business.rating",
+                        "business.reviewsCount",
+                        "business.primaryCategory",
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.address",
+                        "location.primary.city"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "subtitle": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.name",
+                        "business.shortDescription",
+                        "business.description",
+                        "business.legalName",
+                        "business.vatNumber",
+                        "business.rating",
+                        "business.reviewsCount",
+                        "business.primaryCategory",
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.address",
+                        "location.primary.city"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "panel-top"
+    },
+    "cmp-header": {
+      "type": "object",
+      "title": "Header",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "header"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "logoSource": {
+              "enum": [
+                "business",
+                "custom",
+                "none"
+              ],
+              "default": "business"
+            },
+            "customLogo": {
+              "$ref": "#/$defs/mediaRef"
+            },
+            "showBusinessName": {
+              "type": "boolean",
+              "default": true
+            },
+            "sticky": {
+              "type": "boolean",
+              "default": true
+            },
+            "transparentOnTop": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/childNode"
+          },
+          "minItems": 0,
+          "maxItems": 10
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "app-window"
+    },
+    "cmp-navigation-menu": {
+      "type": "object",
+      "title": "Menu di navigazione",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "navigation-menu"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "enum": [
+                "auto",
+                "custom"
+              ],
+              "default": "auto"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/menuItem"
+              },
+              "minItems": 0,
+              "maxItems": 30
+            },
+            "orientation": {
+              "enum": [
+                "horizontal",
+                "vertical"
+              ],
+              "default": "horizontal"
+            },
+            "mobileStyle": {
+              "enum": [
+                "drawer",
+                "dropdown"
+              ],
+              "default": "drawer"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "menu"
+    },
+    "cmp-footer": {
+      "type": "object",
+      "title": "Footer",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "footer"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "default": 3
+            },
+            "showBusinessInfo": {
+              "type": "boolean",
+              "default": true
+            },
+            "showSocial": {
+              "type": "boolean",
+              "default": true
+            },
+            "showLegal": {
+              "type": "boolean",
+              "default": true
+            },
+            "copyrightText": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/childNode"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "panel-bottom"
+    },
+    "cmp-contact-form": {
+      "type": "object",
+      "title": "Modulo contatti",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "contact-form"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/formField"
+              },
+              "minItems": 1,
+              "maxItems": 15
+            },
+            "submitLabel": {
+              "type": "string",
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "successMessage": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "recipient": {
+              "enum": [
+                "business-primary-email",
+                "location-email"
+              ],
+              "default": "business-primary-email"
+            },
+            "privacyConsent": {
+              "const": true
+            },
+            "captcha": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "fields",
+            "privacyConsent"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "mail"
+    },
+    "cmp-google-maps": {
+      "type": "object",
+      "title": "Google Maps",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "google-maps"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            },
+            "zoom": {
+              "type": "integer",
+              "minimum": 3,
+              "maximum": 20,
+              "default": 14
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 800,
+              "default": 360
+            },
+            "mapType": {
+              "enum": [
+                "roadmap",
+                "satellite"
+              ],
+              "default": "roadmap"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "map-pinned"
+    },
+    "cmp-testimonials": {
+      "type": "object",
+      "title": "Testimonianze",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "testimonials"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/nodeId"
+                  },
+                  "author": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1
+                  },
+                  "role": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "quote": {
+                    "type": "string",
+                    "maxLength": 600,
+                    "minLength": 1
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "media": {
+                    "$ref": "#/$defs/mediaRef"
+                  }
+                },
+                "required": [
+                  "id",
+                  "author",
+                  "quote"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 30
+            },
+            "layout": {
+              "enum": [
+                "carousel",
+                "grid"
+              ],
+              "default": "carousel"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "quote"
+    },
+    "cmp-faq": {
+      "type": "object",
+      "title": "FAQ",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "faq"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/nodeId"
+                  },
+                  "question": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                  },
+                  "answer": {
+                    "$ref": "#/$defs/richText"
+                  }
+                },
+                "required": [
+                  "id",
+                  "question",
+                  "answer"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 50
+            },
+            "emitSchemaOrg": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "circle-help"
+    },
+    "cmp-call-to-action": {
+      "type": "object",
+      "title": "Call to Action",
+      "required": [
+        "id",
+        "type",
+        "props"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "type": {
+          "const": "call-to-action"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "versione del componente"
+        },
+        "props": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 150,
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "button": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "minLength": 1
+                },
+                "link": {
+                  "$ref": "#/$defs/link"
+                },
+                "variant": {
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "outline",
+                    "ghost"
+                  ],
+                  "default": "primary"
+                }
+              },
+              "required": [
+                "label",
+                "link"
+              ],
+              "additionalProperties": false
+            },
+            "secondaryButton": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "minLength": 1
+                },
+                "link": {
+                  "$ref": "#/$defs/link"
+                },
+                "variant": {
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "outline",
+                    "ghost"
+                  ],
+                  "default": "primary"
+                }
+              },
+              "required": [
+                "label",
+                "link"
+              ],
+              "additionalProperties": false
+            },
+            "background": {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "media": {
+                  "$ref": "#/$defs/mediaRef"
+                },
+                "overlayOpacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.9,
+                  "default": 0
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "align": {
+              "enum": [
+                "left",
+                "center"
+              ],
+              "default": "center"
+            }
+          },
+          "required": [
+            "title",
+            "button"
+          ],
+          "additionalProperties": false
+        },
+        "styles": {
+          "$ref": "#/$defs/styles"
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "nome mostrato nel pannello struttura"
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/binding"
+                },
+                {
+                  "properties": {
+                    "source": {
+                      "enum": [
+                        "business.name",
+                        "business.shortDescription",
+                        "business.description",
+                        "business.legalName",
+                        "business.vatNumber",
+                        "business.rating",
+                        "business.reviewsCount",
+                        "business.primaryCategory",
+                        "contacts.phone",
+                        "contacts.mobile",
+                        "contacts.whatsapp",
+                        "contacts.email",
+                        "contacts.website",
+                        "location.primary.address",
+                        "location.primary.city"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "x-category": "Avanzati",
+      "x-icon": "megaphone"
+    },
+    "rootNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "section",
+            "container",
+            "row",
+            "grid",
+            "spacer",
+            "divider",
+            "heading",
+            "text",
+            "image",
+            "image-gallery",
+            "video",
+            "icon",
+            "button",
+            "card",
+            "accordion",
+            "tabs",
+            "business-logo",
+            "business-name",
+            "business-description",
+            "business-phone",
+            "business-contacts",
+            "business-address",
+            "business-opening-hours",
+            "business-map",
+            "business-services",
+            "business-products",
+            "business-reviews",
+            "business-social-links",
+            "business-gallery",
+            "business-cta",
+            "business-info",
+            "hero",
+            "header",
+            "navigation-menu",
+            "footer",
+            "contact-form",
+            "google-maps",
+            "testimonials",
+            "faq",
+            "call-to-action"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "section"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-section"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "container"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-container"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "grid"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-grid"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "spacer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-spacer"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "divider"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-divider"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "heading"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-heading"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-text"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "image"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-image"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "image-gallery"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-image-gallery"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "video"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-video"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "icon"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-icon"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "button"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-button"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "card"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-card"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "accordion"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-accordion"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tabs"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-tabs"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-logo"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-logo"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-name"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-name"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-description"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-description"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-phone"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-phone"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-contacts"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-contacts"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-address"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-address"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-opening-hours"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-opening-hours"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-map"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-map"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-services"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-services"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-products"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-products"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-reviews"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-reviews"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-social-links"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-social-links"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-gallery"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-gallery"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-cta"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-cta"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-info"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-info"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "hero"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-hero"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "header"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-header"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "navigation-menu"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-navigation-menu"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "footer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-footer"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "contact-form"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-contact-form"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "google-maps"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-google-maps"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "testimonials"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-testimonials"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "faq"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-faq"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "call-to-action"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-call-to-action"
+          }
+        }
+      ]
+    },
+    "childNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "container",
+            "row",
+            "grid",
+            "spacer",
+            "divider",
+            "heading",
+            "text",
+            "image",
+            "image-gallery",
+            "video",
+            "icon",
+            "button",
+            "card",
+            "accordion",
+            "tabs",
+            "business-logo",
+            "business-name",
+            "business-description",
+            "business-phone",
+            "business-contacts",
+            "business-address",
+            "business-opening-hours",
+            "business-map",
+            "business-services",
+            "business-products",
+            "business-reviews",
+            "business-social-links",
+            "business-gallery",
+            "business-cta",
+            "business-info",
+            "hero",
+            "navigation-menu",
+            "contact-form",
+            "google-maps",
+            "testimonials",
+            "faq",
+            "call-to-action"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "container"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-container"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "grid"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-grid"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "spacer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-spacer"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "divider"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-divider"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "heading"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-heading"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "text"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-text"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "image"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-image"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "image-gallery"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-image-gallery"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "video"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-video"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "icon"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-icon"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "button"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-button"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "card"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-card"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "accordion"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-accordion"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tabs"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-tabs"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-logo"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-logo"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-name"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-name"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-description"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-description"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-phone"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-phone"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-contacts"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-contacts"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-address"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-address"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-opening-hours"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-opening-hours"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-map"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-map"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-services"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-services"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-products"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-products"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-reviews"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-reviews"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-social-links"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-social-links"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-gallery"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-gallery"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-cta"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-cta"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "business-info"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-business-info"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "hero"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-hero"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "navigation-menu"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-navigation-menu"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "contact-form"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-contact-form"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "google-maps"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-google-maps"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "testimonials"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-testimonials"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "faq"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-faq"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "call-to-action"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-call-to-action"
+          }
+        }
+      ]
+    },
+    "columnNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "column"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "column"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/cmp-column"
+          }
+        }
+      ]
+    }
+  }
+}

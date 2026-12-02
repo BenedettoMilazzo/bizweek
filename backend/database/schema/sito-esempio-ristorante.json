@@ -1,0 +1,417 @@
+{
+  "$schema": "https://schemas.insegna.site/builder/v1/site.schema.json",
+  "schemaVersion": 1,
+  "website": {
+    "uuid": "6f1c2a9e-4b7d-4c1e-9a55-1f2e3d4c5b6a",
+    "businessRef": "0b8e7d6c-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+    "templateCode": "restaurant-classic"
+  },
+  "theme": {
+    "colors": {
+      "primary": "#B4442C",
+      "secondary": "#2F3E46",
+      "accent": "#E9C46A",
+      "background": "#FFFDF8",
+      "surface": "#FFFFFF",
+      "text": "#1F2421",
+      "muted": "#6B705C"
+    },
+    "typography": {
+      "headingFont": "Playfair Display",
+      "bodyFont": "Inter",
+      "baseSize": 16,
+      "scale": 1.25
+    },
+    "radius": "lg",
+    "spacing": "normal",
+    "buttonStyle": "solid",
+    "mode": "light"
+  },
+  "settings": {
+    "language": "it",
+    "cookieBanner": true,
+    "headerNodeId": "n_header01",
+    "footerNodeId": "n_footer01",
+    "showPlatformBadge": true
+  },
+  "pages": [
+    {
+      "id": "n_pagehome1",
+      "slug": "/",
+      "title": "Home",
+      "type": "home",
+      "status": "published",
+      "inMenu": true,
+      "seo": {
+        "title": "Trattoria | Cucina siciliana a Catania",
+        "description": "Piatti della tradizione, prodotti locali e vini dell'Etna."
+      },
+      "sections": [
+        {
+          "id": "n_header01",
+          "type": "header",
+          "props": {
+            "logoSource": "business",
+            "showBusinessName": true,
+            "sticky": true
+          },
+          "children": [
+            {
+              "id": "n_nav0001",
+              "type": "navigation-menu",
+              "props": {
+                "source": "auto"
+              }
+            },
+            {
+              "id": "n_cta0001",
+              "type": "business-cta",
+              "props": {
+                "action": "call",
+                "label": "Prenota"
+              }
+            }
+          ]
+        },
+        {
+          "id": "n_hero0001",
+          "type": "hero",
+          "props": {
+            "title": "Benvenuti",
+            "subtitle": "Scopri i nostri servizi",
+            "height": "lg",
+            "align": "center",
+            "background": {
+              "media": {
+                "mediaId": 412,
+                "alt": "Sala del ristorante"
+              },
+              "overlayOpacity": 0.45
+            },
+            "primaryButton": {
+              "label": "Il menu",
+              "link": {
+                "kind": "page",
+                "pageId": "n_pagemenu1"
+              }
+            },
+            "secondaryButton": {
+              "label": "Scrivici su WhatsApp",
+              "link": {
+                "kind": "business",
+                "businessAction": "whatsapp"
+              },
+              "variant": "outline"
+            }
+          },
+          "bindings": {
+            "title": {
+              "source": "business.name"
+            },
+            "subtitle": {
+              "source": "business.shortDescription",
+              "fallback": "Cucina di tradizione"
+            }
+          }
+        },
+        {
+          "id": "n_info0001",
+          "type": "business-info",
+          "props": {
+            "fields": [
+              "name",
+              "description",
+              "phone",
+              "address"
+            ]
+          }
+        },
+        {
+          "id": "n_sect0001",
+          "type": "section",
+          "props": {
+            "anchor": "servizi",
+            "background": {
+              "color": "token:surface"
+            }
+          },
+          "styles": {
+            "desktop": {
+              "padding": {
+                "top": 80,
+                "bottom": 80
+              }
+            },
+            "mobile": {
+              "padding": {
+                "top": 40,
+                "bottom": 40
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "n_head0001",
+              "type": "heading",
+              "props": {
+                "text": "Cosa offriamo",
+                "level": "h2"
+              },
+              "styles": {
+                "desktop": {
+                  "textAlign": "center"
+                }
+              }
+            },
+            {
+              "id": "n_svc00001",
+              "type": "business-services",
+              "props": {
+                "layout": "cards",
+                "columns": 3,
+                "limit": 6,
+                "showPrices": true
+              }
+            },
+            {
+              "id": "n_row00001",
+              "type": "row",
+              "props": {
+                "gap": 32
+              },
+              "children": [
+                {
+                  "id": "n_col00001",
+                  "type": "column",
+                  "props": {
+                    "span": {
+                      "desktop": 6,
+                      "mobile": 12
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "n_hours001",
+                      "type": "business-opening-hours",
+                      "props": {
+                        "highlightToday": true
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "n_col00002",
+                  "type": "column",
+                  "props": {
+                    "span": {
+                      "desktop": 6,
+                      "mobile": 12
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "n_map00001",
+                      "type": "business-map",
+                      "props": {
+                        "zoom": 16,
+                        "height": 320
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "n_rev00001",
+          "type": "business-reviews",
+          "props": {
+            "limit": 6,
+            "minRating": 4,
+            "layout": "carousel"
+          }
+        },
+        {
+          "id": "n_text0001",
+          "type": "text",
+          "props": {
+            "content": {
+              "type": "doc",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Prodotti a km zero, ",
+                      "marks": [
+                        "bold"
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "text": "scopri i fornitori",
+                      "marks": [
+                        {
+                          "type": "link",
+                          "link": {
+                            "kind": "page",
+                            "pageId": "n_pagechi1"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "n_footer01",
+          "type": "footer",
+          "props": {
+            "columns": 3,
+            "showBusinessInfo": true,
+            "showSocial": true,
+            "showLegal": true
+          },
+          "children": [
+            {
+              "id": "n_social01",
+              "type": "business-social-links",
+              "props": {
+                "style": "icons"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "n_pagemenu1",
+      "slug": "/menu",
+      "title": "Menu",
+      "type": "products",
+      "status": "published",
+      "sections": [
+        {
+          "id": "n_prod0001",
+          "type": "business-products",
+          "props": {
+            "layout": "list",
+            "showPrices": true,
+            "limit": 50
+          }
+        }
+      ]
+    },
+    {
+      "id": "n_pagechi1",
+      "slug": "/chi-siamo",
+      "title": "Chi siamo",
+      "type": "about",
+      "status": "published",
+      "sections": [
+        {
+          "id": "n_desc0001",
+          "type": "business-description",
+          "props": {
+            "variant": "full"
+          }
+        },
+        {
+          "id": "n_gal00001",
+          "type": "business-gallery",
+          "props": {
+            "limit": 9,
+            "layout": "masonry"
+          }
+        }
+      ]
+    },
+    {
+      "id": "n_pagecont1",
+      "slug": "/contatti",
+      "title": "Contatti",
+      "type": "contacts",
+      "status": "published",
+      "seo": {
+        "title": "Contatti e prenotazioni",
+        "description": "Telefono, WhatsApp, orari e indirizzo."
+      },
+      "sections": [
+        {
+          "id": "n_cont0001",
+          "type": "business-contacts",
+          "props": {
+            "fields": [
+              "phone",
+              "whatsapp",
+              "email"
+            ],
+            "layout": "cards"
+          }
+        },
+        {
+          "id": "n_form0001",
+          "type": "contact-form",
+          "props": {
+            "fields": [
+              {
+                "id": "nome",
+                "type": "text",
+                "label": "Nome",
+                "required": true,
+                "maxLength": 100
+              },
+              {
+                "id": "email",
+                "type": "email",
+                "label": "Email",
+                "required": true
+              },
+              {
+                "id": "messaggio",
+                "type": "textarea",
+                "label": "Messaggio",
+                "required": true,
+                "maxLength": 2000
+              }
+            ],
+            "submitLabel": "Invia",
+            "privacyConsent": true,
+            "captcha": true
+          }
+        },
+        {
+          "id": "n_faq00001",
+          "type": "faq",
+          "props": {
+            "items": [
+              {
+                "id": "n_faqitem1",
+                "question": "Accettate prenotazioni per gruppi?",
+                "answer": {
+                  "type": "doc",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Si, fino a 40 persone."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

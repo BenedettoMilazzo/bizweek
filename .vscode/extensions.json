@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "bmewburn.vscode-intelephense-client",
+    "xdebug.php-debug",
+    "onecentlab.laravel-blade",
+    "amiralizadeh9480.laravel-extra-intellisense",
+    "angular.ng-template",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "editorconfig.editorconfig",
+    "42crunch.vscode-openapi",
+    "mtxr.sqltools",
+    "mtxr.sqltools-driver-mysql",
+    "mikestead.dotenv"
+  ]
+}
