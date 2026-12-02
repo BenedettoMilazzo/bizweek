@@ -484,6 +484,11 @@ export class AdminDashboardComponent implements OnInit {
                     <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'cover')" [disabled]="brandBusy">
                     <button type="button" class="btn btn-sm btn-outline-secondary mt-2" *ngIf="logoCover.cover_url" (click)="clearBrand('cover_media_id')" [disabled]="brandBusy">Rimuovi copertina</button>
                   </div>
+                  <div class="col-sm-6">
+                    <label class="form-label">Foto galleria</label>
+                    <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'gallery')" [disabled]="brandBusy">
+                    <div class="form-text">Le foto vengono mostrate nella galleria pubblica.</div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -503,14 +508,18 @@ export class AdminDashboardComponent implements OnInit {
           </div>
 
           <!-- Messaggi -->
-          <form *ngIf="tab === 'messaggi'" (ngSubmit)="saveMessaging()" class="row g-3">
-            <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="adm-msg-en" [(ngModel)]="messaging.enabled" name="msgen"><label class="form-check-label fw-semibold" for="adm-msg-en">Messaggistica attiva sulla scheda</label></div></div>
-            <div class="col-12"><label class="form-label">Testo introduttivo</label>
-              <ins-rich-editor [(ngModel)]="messaging.intro" name="msgintro" output="plain" size="sm" placeholder="Messaggio introduttivo per i visitatori..."></ins-rich-editor>
+          <div *ngIf="tab === 'messaggi'">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div><h2 class="section-title mb-1">Messaggi ricevuti</h2><p class="text-muted fs-7 mb-0">Richieste inviate dagli utenti dalla scheda pubblica.</p></div>
+              <select class="form-select form-select-sm w-auto" [(ngModel)]="messageStatus" (change)="loadMessages()"><option value="">Tutti</option><option value="new">Nuovi</option><option value="read">Letti</option><option value="archived">Archiviati</option><option value="spam">Spam</option></select>
             </div>
-            <div class="col-md-6"><label class="form-label">Email di notifica</label><input type="email" class="form-control" [(ngModel)]="messaging.notify_email" name="msgmail" maxlength="191"></div>
-            <div class="col-12"><button class="btn btn-primary" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva messaggi</button></div>
-          </form>
+            <ins-spinner *ngIf="messagesLoading"></ins-spinner>
+            <div class="table-responsive" *ngIf="!messagesLoading && messages.length"><table class="table table-sm align-middle">
+              <thead><tr><th>Data</th><th>Mittente</th><th>Oggetto</th><th>Messaggio</th><th>Stato</th></tr></thead>
+              <tbody><tr *ngFor="let m of messages"><td class="text-nowrap">{{ m.created_at | date:'d MMM y, HH:mm':'':'it' }}</td><td><strong>{{ m.name }}</strong><div class="fs-8 text-muted">{{ m.email }}<span *ngIf="m.phone"> · {{ m.phone }}</span></div></td><td>{{ m.subject || '—' }}</td><td style="min-width:260px;max-width:440px;white-space:pre-wrap">{{ m.body }}</td><td><select class="form-select form-select-sm" [(ngModel)]="m.status" (change)="setMessageStatus(m)"><option value="new">Nuovo</option><option value="read">Letto</option><option value="archived">Archiviato</option><option value="spam">Spam</option></select></td></tr></tbody>
+            </table></div>
+            <ins-empty *ngIf="!messagesLoading && !messages.length" icon="mail" title="Nessun messaggio" text="Non ci sono messaggi ricevuti dagli utenti."></ins-empty>
+          </div>
 
           <!-- Prenotazione -->
           <div *ngIf="tab === 'prenotazione'" class="row g-4">
@@ -648,20 +657,28 @@ export class AdminDashboardComponent implements OnInit {
             <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="adm-ec-en" [(ngModel)]="ecommerce.enabled" name="ecen"><label class="form-check-label fw-semibold" for="adm-ec-en">Catalogo prodotti abilitato</label></div></div>
             <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="adm-ec-cart" [(ngModel)]="ecommerce.cart_enabled" name="eccart" [disabled]="!ecommerce.enabled"><label class="form-check-label fw-semibold" for="adm-ec-cart">Carrello / acquisto online</label></div></div>
             <div class="col-12"><button type="button" class="btn btn-primary" (click)="saveEcommerce()" [disabled]="busy">Salva impostazioni</button></div>
-            <div class="col-12" *ngIf="products?.length">
-              <h2 class="section-title">Prodotti (anteprima)</h2>
+            <div class="col-12">
+              <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="section-title mb-0">Prodotti</h2><button type="button" class="btn btn-sm btn-primary" (click)="editAdminProduct()"><lucide-icon name="plus" [size]="14"></lucide-icon> Nuovo prodotto</button></div>
               <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Nome</th><th>Prezzo</th><th>Stato</th></tr></thead>
+                <thead><tr><th>Nome</th><th>SKU</th><th>Prezzo</th><th>Disponibilita'</th><th>Stato</th><th></th></tr></thead>
                 <tbody>
                   <tr *ngFor="let p of products">
-                    <td>{{ p.name }}</td>
+                    <td>{{ p.name }}<div class="fs-8 text-muted text-truncate" style="max-width:280px">{{ p.description }}</div></td><td>{{ p.sku || '—' }}</td>
                     <td>{{ p.price != null ? (p.price | number:'1.2-2') + ' ' + (p.currency || 'EUR') : '—' }}</td>
-                    <td><span class="badge" [class.text-bg-success]="p.is_active" [class.text-bg-secondary]="!p.is_active">{{ p.is_active ? 'Attivo' : 'Off' }}</span></td>
+                    <td>{{ productAvailabilityLabel(p.availability) }}</td><td><span class="badge" [class.text-bg-success]="p.is_active" [class.text-bg-secondary]="!p.is_active">{{ p.is_active ? 'Attivo' : 'Off' }}</span></td>
+                    <td class="text-end text-nowrap"><button type="button" class="btn btn-sm btn-link" (click)="editAdminProduct(p)"><lucide-icon name="pencil" [size]="14"></lucide-icon></button><button type="button" class="btn btn-sm btn-link text-danger" (click)="removeAdminProduct(p)"><lucide-icon name="trash-2" [size]="14"></lucide-icon></button></td>
                   </tr>
                 </tbody>
               </table></div>
             </div>
-            <ins-empty *ngIf="!products?.length" icon="package" title="Nessun prodotto" text="Il catalogo non contiene articoli."></ins-empty>
+            <ins-empty *ngIf="!products?.length" icon="package" title="Nessun prodotto" text="Il catalogo non contiene articoli. Clicca Nuovo prodotto per aggiungerne uno."></ins-empty>
+            <div class="col-12" *ngIf="adminProductForm"><div class="event-form"><h3 class="section-title">{{ adminProductForm.id ? 'Modifica prodotto' : 'Nuovo prodotto' }}</h3><div class="row g-2">
+              <div class="col-md-8"><label class="form-label">Nome *</label><input class="form-control" [(ngModel)]="adminProductForm.name"></div><div class="col-md-4 form-check form-switch pt-4 ps-5"><input class="form-check-input" type="checkbox" [(ngModel)]="adminProductForm.is_active"><label class="form-check-label">Visibile</label></div>
+              <div class="col-12"><label class="form-label">Descrizione</label><textarea class="form-control" rows="2" [(ngModel)]="adminProductForm.description"></textarea></div>
+              <div class="col-md-3"><label class="form-label">Prezzo</label><input type="number" step="0.01" class="form-control" [(ngModel)]="adminProductForm.price"></div><div class="col-md-3"><label class="form-label">Prezzo scontato</label><input type="number" step="0.01" class="form-control" [(ngModel)]="adminProductForm.sale_price"></div><div class="col-md-3"><label class="form-label">SKU</label><input class="form-control" [(ngModel)]="adminProductForm.sku"></div><div class="col-md-3"><label class="form-label">Marca</label><input class="form-control" [(ngModel)]="adminProductForm.brand"></div>
+              <div class="col-md-4"><label class="form-label">Disponibilita'</label><select class="form-select" [(ngModel)]="adminProductForm.availability"><option value="in_stock">Disponibile</option><option value="out_of_stock">Esaurito</option><option value="on_request">Su richiesta</option><option value="preorder">Preordine</option></select></div><div class="col-md-4"><label class="form-label">Immagine</label><select class="form-select" [(ngModel)]="adminProductForm.media_id"><option [ngValue]="null">Nessuna</option><option *ngFor="let m of media" [ngValue]="m.id" [disabled]="m.kind !== 'image'">{{ m.alt_text || m.original_name }} (#{{ m.id }})</option></select></div>
+              <div class="col-12"><button type="button" class="btn btn-primary btn-sm me-2" (click)="saveAdminProduct()" [disabled]="busy">Salva prodotto</button><button type="button" class="btn btn-light btn-sm" (click)="adminProductForm = null">Annulla</button></div>
+            </div></div></div>
           </div>
 
           <!-- Pagamenti (dell'attivita') -->
@@ -961,7 +978,9 @@ export class AdminBusinessesComponent implements OnInit {
   adminWeekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
   adminBookingForm: any = null;
   messaging = { enabled: false, intro: '', notify_email: '' };
+  messages: any[] = []; messageStatus = ''; messagesLoading = false;
   ecommerce = { enabled: false, cart_enabled: false };
+  adminProductForm: any = null;
   payments = {
     stripe_enabled: false,
     stripe_publishable_key: '',
@@ -1085,12 +1104,15 @@ export class AdminBusinessesComponent implements OnInit {
 
   autoFillSeo() {
     if (!this.form) { return; }
-    this.seo.seo_title = this.seo.seo_title || String(this.form.name || '').slice(0, 60);
-    this.seo.seo_description = this.seo.seo_description || String(this.form.short_description || this.form.description || '').slice(0, 155);
-    this.seo.og_title = this.seo.og_title || this.seo.seo_title;
-    this.seo.og_description = this.seo.og_description || this.seo.seo_description;
-    this.seo.twitter_title = this.seo.twitter_title || this.seo.seo_title;
-    this.seo.twitter_description = this.seo.twitter_description || this.seo.seo_description;
+    const name = String(this.form.name || 'Attivita').trim();
+    const title = name.slice(0, 70);
+    const description = String(this.form.short_description || this.form.description || `Scopri ${name}, contatti, servizi, orari e informazioni utili.`).trim().slice(0, 170);
+    this.seo.seo_title = this.seo.seo_title || title;
+    this.seo.seo_description = this.seo.seo_description || description;
+    this.seo.og_title = this.seo.og_title || this.seo.seo_title || title;
+    this.seo.og_description = this.seo.og_description || this.seo.seo_description || description;
+    this.seo.twitter_title = this.seo.twitter_title || this.seo.og_title || title;
+    this.seo.twitter_description = this.seo.twitter_description || this.seo.og_description || description;
     if (!String(this.keywordsText || '').trim()) {
       const tags = String(this.tagsText || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 5);
       this.keywordsText = [this.form.name, ...tags].filter(Boolean).join('\n');
@@ -1220,6 +1242,8 @@ export class AdminBusinessesComponent implements OnInit {
     this.adminSelectedDay = null;
     this.adminCalendarCells = [];
     this.adminBookingForm = null;
+    this.adminProductForm = null;
+    this.messages = []; this.messageStatus = ''; this.messagesLoading = false;
     this.messaging = { enabled: false, intro: '', notify_email: '' };
     this.ecommerce = { enabled: false, cart_enabled: false };
     this.payments = {
@@ -1399,6 +1423,42 @@ export class AdminBusinessesComponent implements OnInit {
   setBizTab(k: string) {
     this.tab = k;
     if (k === 'prenotazione') { this.loadAdminBookings(); }
+    if (k === 'messaggi') { this.loadMessages(); }
+    if (k === 'catalogo') { this.loadAdminProducts(); }
+  }
+
+  loadMessages() {
+    if (!this.form?.id) { return; }
+    this.messagesLoading = true;
+    this.api.get<any>(`/admin/businesses/${this.form.id}/messages`, { status: this.messageStatus }).subscribe({
+      next: r => { this.messages = r.items || r.data || []; this.messagesLoading = false; },
+      error: e => { this.messages = []; this.messagesLoading = false; this.toast.error(apiError(e)); },
+    });
+  }
+  setMessageStatus(m: any) {
+    this.api.put(`/admin/businesses/${this.form.id}/messages/${m.id}`, { status: m.status }).subscribe({ error: e => { this.toast.error(apiError(e)); this.loadMessages(); } });
+  }
+
+  productAvailabilityLabel(v: string): string {
+    return ({ in_stock: 'Disponibile', out_of_stock: 'Esaurito', on_request: 'Su richiesta', preorder: 'Preordine' } as Record<string, string>)[v] || '—';
+  }
+  loadAdminProducts() {
+    if (!this.form?.id) { return; }
+    this.api.get<any[]>(`/admin/businesses/${this.form.id}/products`).subscribe({ next: p => this.products = p || [], error: e => this.toast.error(apiError(e)) });
+  }
+  editAdminProduct(p?: any) {
+    this.adminProductForm = p ? { ...p } : { name: '', description: '', is_active: true, sku: '', price: null, sale_price: null, availability: 'in_stock', brand: '', media_id: null };
+  }
+  saveAdminProduct() {
+    if (!this.form?.id || !String(this.adminProductForm?.name || '').trim()) { this.toast.error('Inserisci il nome del prodotto'); return; }
+    const body = { ...this.adminProductForm, name: String(this.adminProductForm.name).trim(), price: this.adminProductForm.price === '' ? null : this.adminProductForm.price, sale_price: this.adminProductForm.sale_price === '' ? null : this.adminProductForm.sale_price, media_id: this.adminProductForm.media_id || null };
+    this.busy = true;
+    const req = body.id ? this.api.put(`/admin/businesses/${this.form.id}/products/${body.id}`, body) : this.api.post(`/admin/businesses/${this.form.id}/products`, body);
+    req.subscribe({ next: () => { this.busy = false; this.adminProductForm = null; this.toast.ok('Prodotto salvato'); this.loadAdminProducts(); }, error: e => { this.busy = false; this.toast.error(apiError(e)); } });
+  }
+  removeAdminProduct(p: any) {
+    if (!confirm(`Eliminare "${p.name}"?`)) { return; }
+    this.api.delete(`/admin/businesses/${this.form.id}/products/${p.id}`).subscribe({ next: () => { this.toast.ok('Prodotto eliminato'); this.loadAdminProducts(); }, error: e => this.toast.error(apiError(e)) });
   }
   saveBookings() {
     this.put({ settings: { bookings: this.bookings } }, 'Prenotazioni salvate');
@@ -1589,7 +1649,7 @@ export class AdminBusinessesComponent implements OnInit {
     this.put({ settings: { payments: pay } }, 'Pagamenti salvati');
   }
 
-  uploadBrand(ev: Event, collection: 'logo' | 'cover') {
+  uploadBrand(ev: Event, collection: 'logo' | 'cover' | 'gallery') {
     const input = ev.target as HTMLInputElement;
     const f = input.files?.[0];
     if (!f || !this.form?.id) { return; }
@@ -1610,7 +1670,7 @@ export class AdminBusinessesComponent implements OnInit {
         if (r.media) {
           this.media = [r.media, ...(this.media || []).filter((m: any) => m.id !== r.media.id)];
         }
-        this.toast.ok(collection === 'logo' ? 'Logo aggiornato' : 'Copertina aggiornata');
+        this.toast.ok(collection === 'logo' ? 'Logo aggiornato' : collection === 'cover' ? 'Copertina aggiornata' : 'Foto aggiunta alla galleria');
         this.load(this.meta?.pagination?.page || 1);
       },
       error: e => { this.brandBusy = false; this.toast.error(apiError(e)); },

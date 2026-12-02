@@ -75,7 +75,7 @@ class BusinessReadModel
             'reviews_count' => (int) $b->reviews_count,
             'logo' => $b->logo?->url,
             'cover' => $b->cover?->url,
-            'seo' => ['title' => $b->seo_title, 'description' => $b->seo_description, 'noindex' => (bool) $b->seo_noindex],
+            'seo' => ['title' => $b->seo_title, 'description' => $b->seo_description, 'noindex' => (bool) $b->seo_noindex, 'og_title' => $b->og_title, 'og_description' => $b->og_description, 'twitter_title' => $b->twitter_title, 'twitter_description' => $b->twitter_description],
             'primary_category' => $primaryCat ? ['id' => $primaryCat->id, 'name' => $primaryCat->name, 'slug' => $primaryCat->slug] : null,
             'categories' => $b->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'is_primary' => (bool) $c->pivot->is_primary])->values(),
             'tags' => $b->tags->pluck('name'),

@@ -34,6 +34,14 @@ class AdminSettingsController extends Controller
         return ApiResponse::ok($this->settings->upload($data['key'], $r->file('file'), $r->user()));
     }
 
+    public function uploadPartner(Request $r)
+    {
+        $data = $r->validate(['file' => 'required|file|max:4096|mimes:png,jpg,jpeg,webp,svg']);
+        $path = $data['file']->storePublicly('partners', 'public');
+
+        return ApiResponse::ok(['url' => \Illuminate\Support\Facades\Storage::disk('public')->url($path), 'value' => $path]);
+    }
+
     public function test(Request $r, string $channel)
     {
         return ApiResponse::ok(['message' => $this->integrations->test($channel, $r->user())]);

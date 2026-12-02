@@ -282,6 +282,10 @@ CREATE TABLE businesses (
   seo_title          VARCHAR(70) NULL,
   seo_description    VARCHAR(170) NULL,
   seo_noindex        TINYINT(1) NOT NULL DEFAULT 0,
+  og_title           VARCHAR(120) NULL,
+  og_description     VARCHAR(300) NULL,
+  twitter_title      VARCHAR(120) NULL,
+  twitter_description VARCHAR(300) NULL,
   rating_avg         DECIMAL(3,2) NOT NULL DEFAULT 0.00 COMMENT 'aggregato cache da business_reviews',
   reviews_count      INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'aggregato cache',
   popularity_score   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'aggregato cache (visite 30gg)',
@@ -624,6 +628,24 @@ CREATE TABLE business_reviews (
   CONSTRAINT business_reviews_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT business_reviews_replied_by_fk FOREIGN KEY (replied_by) REFERENCES users (id) ON DELETE SET NULL,
   CONSTRAINT business_reviews_rating_chk CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB;
+
+CREATE TABLE business_messages (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  business_id BIGINT UNSIGNED NOT NULL,
+  name        VARCHAR(120) NOT NULL,
+  email       VARCHAR(191) NOT NULL,
+  phone       VARCHAR(40) NULL,
+  subject     VARCHAR(150) NULL,
+  body        TEXT NOT NULL,
+  status      ENUM('new','read','archived','spam') NOT NULL DEFAULT 'new',
+  ip          VARCHAR(45) NULL,
+  user_agent  VARCHAR(500) NULL,
+  created_at  TIMESTAMP NULL,
+  updated_at  TIMESTAMP NULL,
+  PRIMARY KEY (id),
+  KEY business_messages_listing_index (business_id, status, created_at),
+  CONSTRAINT business_messages_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- cronologia modifiche della scheda (diff per campo)

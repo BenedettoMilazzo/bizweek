@@ -28,6 +28,8 @@ import { ConfirmService } from '../../core/confirm.service';
     .feat-row:last-child { border-bottom: 0; }
     .feat-meta { flex: 1; min-width: 0; }
     .feat-ctrl { width: 168px; flex: 0 0 168px; }
+    .feature-picker { display: flex; justify-content: flex-end; gap: .6rem; margin-bottom: .8rem; }
+    .feature-picker select { max-width: 360px; }
     .group-title {
       font-size: .7rem; text-transform: uppercase; letter-spacing: .06em;
       color: #64748B; font-weight: 700; margin: .85rem 0 .35rem;
@@ -234,7 +236,13 @@ import { ConfirmService } from '../../core/confirm.service';
           <ng-container *ngIf="tab==='features'">
             <div class="settings-block mb-0">
               <h3>Limiti e funzionalita' del piano</h3>
-              <p class="fs-7 text-muted mb-2">Come negli altri pannelli SaaS: abilita o configura ogni capability inclusa nel piano.</p>
+              <p class="fs-7 text-muted mb-2">Aggiungi solo le funzionalita' incluse in questo piano e rimuovi quelle che non vuoi offrire.</p>
+              <div class="feature-picker">
+                <select class="form-select form-select-sm" [ngModel]="''" (ngModelChange)="addFeature($event)">
+                  <option value="">Aggiungi funzionalita'...</option>
+                  <option *ngFor="let f of availableFeatures()" [value]="f.code">{{ f.name }} ({{ f.code }})</option>
+                </select>
+              </div>
               <ng-container *ngFor="let g of form._groups">
                 <div class="group-title">{{ groupLabel(g.key) }}</div>
                 <div class="feat-row" *ngFor="let pf of g.items">
@@ -262,6 +270,7 @@ import { ConfirmService } from '../../core/confirm.service';
                       <input class="form-control form-control-sm" [(ngModel)]="pf.value_string" [placeholder]="pf.feature.type === 'enum' ? 'es. basic' : 'Valore'">
                     </ng-container>
                   </div>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeFeature(pf)" title="Rimuovi funzionalita'" aria-label="Rimuovi funzionalita'"><lucide-icon name="trash-2" [size]="14"></lucide-icon></button>
                 </div>
               </ng-container>
             </div>
@@ -511,27 +520,12 @@ export class AdminPlansComponent implements OnInit {
     for (const pf of p?.plan_features || []) {
       if (pf.feature?.code) { existing.set(pf.feature.code, pf); }
     }
-    const catalog = this.allFeatures.length
-      ? this.allFeatures
-      : (p?.plan_features || []).map((x: any) => x.feature).filter(Boolean);
-    return catalog.map((f: any) => {
-      const cur = existing.get(f.code);
-      if (cur) {
-        return {
-          ...cur,
-          feature: cur.feature || f,
-          value_bool: !!cur.value_bool,
-          value_int: cur.value_int != null ? +cur.value_int : 0,
-          value_string: cur.value_string || '',
-        };
-      }
-      return {
-        feature: f,
-        value_bool: false,
-        value_int: f.type === 'limit' ? 0 : null,
-        value_string: f.type === 'enum' ? (f.options?.[0] || '') : '',
-      };
-    });
+    return Array.from(existing.values()).map((cur: any) => ({
+      ...cur,
+      value_bool: !!cur.value_bool,
+      value_int: cur.value_int != null ? +cur.value_int : (cur.feature?.type === 'limit' ? 0 : null),
+      value_string: cur.value_string || '',
+    }));
   }
 
   private groupsFromFeatures(list: any[]): { key: string; items: any[] }[] {
@@ -542,6 +536,30 @@ export class AdminPlansComponent implements OnInit {
       map.get(k)!.push(pf);
     }
     return Array.from(map.entries()).map(([key, items]) => ({ key, items }));
+  }
+
+  availableFeatures(): any[] {
+    const selected = new Set((this.form?.plan_features || []).map((pf: any) => pf.feature?.code));
+    return this.allFeatures.filter(f => !selected.has(f.code));
+  }
+
+  addFeature(code: string) {
+    if (!this.form || !code) { return; }
+    const f = this.allFeatures.find(x => x.code === code);
+    if (!f || this.form.plan_features.some((pf: any) => pf.feature?.code === code)) { return; }
+    this.form.plan_features.push({
+      feature: f,
+      value_bool: false,
+      value_int: f.type === 'limit' ? 0 : null,
+      value_string: f.type === 'enum' ? (f.options?.[0] || '') : '',
+    });
+    this.form._groups = this.groupsFromFeatures(this.form.plan_features);
+  }
+
+  removeFeature(pf: any) {
+    if (!this.form) { return; }
+    this.form.plan_features = this.form.plan_features.filter((x: any) => x !== pf);
+    this.form._groups = this.groupsFromFeatures(this.form.plan_features);
   }
 
   private pricesPayload(form: any) {

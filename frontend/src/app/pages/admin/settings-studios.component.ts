@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { COMMON } from '../../shared/shared';
+import { ToastService } from '../../core/toast.service';
 
 type Field = { key: string; type: string; label: string; help?: string; options?: { value: string; label: string }[]; required?: boolean; value?: any; url?: string | null; is_set?: boolean | null };
 type SidebarItem = { key: string; label: string; icon: string };
@@ -127,11 +128,12 @@ type SidebarItem = { key: string; label: string; icon: string };
   <!-- ===== SEO STUDIO ===== -->
   <ng-container *ngIf="kind === 'seo'">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <div class="form-check form-switch mb-0">
+      <div class="form-check form-switch mb-0" *ngIf="fieldMap['seo.auto_generate_enabled']">
         <input class="form-check-input" type="checkbox" id="seo-auto" [(ngModel)]="model['seo.auto_generate_enabled']" (ngModelChange)="changed.emit()">
         <label class="form-check-label fw-semibold" for="seo-auto">Compilazione automatica SEO</label>
       </div>
-      <button type="button" class="btn btn-accent btn-sm" (click)="autoFillSeo()">
+      <div class="fs-8 text-muted" *ngIf="!fieldMap['seo.auto_generate_enabled']">Compila titolo, meta, Open Graph, Twitter e Schema dal nome piattaforma.</div>
+      <button type="button" class="btn btn-accent btn-sm ms-auto" (click)="autoFillSeo()">
         <lucide-icon name="wand-sparkles" [size]="14"></lucide-icon> Compila automaticamente
       </button>
     </div>
@@ -174,22 +176,30 @@ type SidebarItem = { key: string; label: string; icon: string };
     </div>
 
     <div class="row g-3">
-      <div class="col-12"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Base SEO</div></div>
-      <div class="col-md-6" *ngFor="let k of seoBaseKeys">
-        <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
-      </div>
-      <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Open Graph</div></div>
-      <div class="col-md-6" *ngFor="let k of seoOgKeys">
-        <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
-      </div>
-      <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Twitter Card</div></div>
-      <div class="col-md-6" *ngFor="let k of seoTwKeys">
-        <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
-      </div>
-      <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Schema.org</div></div>
-      <div class="col-md-6" *ngFor="let k of seoSchemaKeys">
-        <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
-      </div>
+      <ng-container *ngIf="hasAny(seoBaseKeys)">
+        <div class="col-12"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Base SEO</div></div>
+        <div class="col-md-6" *ngFor="let k of seoBaseKeys">
+          <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+        </div>
+      </ng-container>
+      <ng-container *ngIf="hasAny(seoOgKeys)">
+        <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Open Graph</div></div>
+        <div class="col-md-6" *ngFor="let k of seoOgKeys">
+          <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+        </div>
+      </ng-container>
+      <ng-container *ngIf="hasAny(seoTwKeys)">
+        <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Twitter Card</div></div>
+        <div class="col-md-6" *ngFor="let k of seoTwKeys">
+          <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+        </div>
+      </ng-container>
+      <ng-container *ngIf="hasAny(seoSchemaKeys)">
+        <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Schema.org</div></div>
+        <div class="col-md-6" *ngFor="let k of seoSchemaKeys">
+          <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+        </div>
+      </ng-container>
     </div>
   </ng-container>
 
@@ -239,13 +249,13 @@ type SidebarItem = { key: string; label: string; icon: string };
       <div class="fw-semibold mb-1">Gateway di pagamento piattaforma</div>
       <div class="fs-7 text-muted mb-0">Chiavi e account della piattaforma (abbonamenti BizWeek). I metodi accettati da ogni attivita' (IBAN, Stripe/PayPal sulla scheda) si configurano nella modale o nell'area attivita'.</div>
     </div>
-    <div class="row g-3 mb-3">
-      <div class="col-md-4" *ngFor="let k of ['payments.default_gateway','payments.currency','payments.statement_descriptor','payments.enabled','billing.vat_rate','billing.grace_days','billing.invoice_prefix']">
+    <div class="row g-3 mb-3" *ngIf="hasAny(paymentsGeneralKeys)">
+      <div class="col-md-4" *ngFor="let k of paymentsGeneralKeys">
         <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
       </div>
     </div>
     <div class="row g-3">
-      <div class="col-lg-4">
+      <div class="col-md-6 col-xl-4" *ngIf="hasAny(stripeKeys)">
         <div class="gateway-card" [class.on]="model['payments.enabled'] !== false">
           <div class="head">
             <lucide-icon name="credit-card" [size]="20" class="text-primary"></lucide-icon>
@@ -254,12 +264,12 @@ type SidebarItem = { key: string; label: string; icon: string };
           </div>
           <div class="row g-2">
             <div class="col-12" *ngFor="let k of stripeKeys">
-              <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
             </div>
           </div>
         </div>
       </div>
-      <div class="col-lg-4">
+      <div class="col-md-6 col-xl-4" *ngIf="hasAny(paypalKeys)">
         <div class="gateway-card" [class.on]="!!model['payments.paypal_enabled']">
           <div class="head">
             <lucide-icon name="wallet" [size]="20" class="text-primary"></lucide-icon>
@@ -268,12 +278,26 @@ type SidebarItem = { key: string; label: string; icon: string };
           </div>
           <div class="row g-2">
             <div class="col-12" *ngFor="let k of paypalKeys">
-              <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
             </div>
           </div>
         </div>
       </div>
-      <div class="col-lg-4">
+      <div class="col-md-6 col-xl-4" *ngIf="hasAny(nexiKeys)">
+        <div class="gateway-card" [class.on]="!!model['payments.nexi_enabled']">
+          <div class="head">
+            <lucide-icon name="building-2" [size]="20" class="text-primary"></lucide-icon>
+            <div class="fw-bold">Nexi</div>
+            <span class="badge-mode ms-auto">{{ model['nexi.mode'] || 'test' }}</span>
+          </div>
+          <div class="row g-2">
+            <div class="col-12" *ngFor="let k of nexiKeys">
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-4" *ngIf="hasAny(bankKeys)">
         <div class="gateway-card" [class.on]="!!model['payments.bank_enabled']">
           <div class="head">
             <lucide-icon name="landmark" [size]="20" class="text-primary"></lucide-icon>
@@ -281,7 +305,20 @@ type SidebarItem = { key: string; label: string; icon: string };
           </div>
           <div class="row g-2">
             <div class="col-12" *ngFor="let k of bankKeys">
-              <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: fieldMap[k] }"></ng-container>
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-4" *ngIf="hasAny(cashKeys)">
+        <div class="gateway-card" [class.on]="!!model['payments.cash_enabled']">
+          <div class="head">
+            <lucide-icon name="euro" [size]="20" class="text-primary"></lucide-icon>
+            <div class="fw-bold">Contante</div>
+          </div>
+          <div class="row g-2">
+            <div class="col-12" *ngFor="let k of cashKeys">
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
             </div>
           </div>
         </div>
@@ -405,20 +442,27 @@ type SidebarItem = { key: string; label: string; icon: string };
   <ng-container *ngIf="kind === 'social'">
     <div class="alert alert-light border mb-3">
       <div class="fw-semibold mb-1">Profili social della piattaforma</div>
-      <div class="fs-7 text-muted mb-0">Link nel piede del portale e proprieta' <code>sameAs</code> nei dati strutturati SEO.</div>
+      <div class="fs-7 text-muted mb-0">Link nel piede del portale e proprieta' <code>sameAs</code> nei dati strutturati SEO. Lascia vuoto un campo per nasconderlo.</div>
     </div>
-    <div class="row g-3">
+    <div class="row g-3" *ngIf="hasAny(socialKeys); else socialEmpty">
       <div class="col-md-6" *ngFor="let k of socialKeys">
-        <div class="social-card" *ngIf="fieldMap[k] as f" [class.filled]="!!model[k]">
+        <div class="social-card" *ngIf="fieldMap[k] as f" [attr.data-key]="k" [class.filled]="!!model[k]">
           <div class="head">
             <span class="ic"><lucide-icon [name]="socialIcon(k)" [size]="16"></lucide-icon></span>
-            <div class="fw-bold">{{ f.label }}</div>
+            <div>
+              <div class="fw-bold">{{ f.label }}</div>
+              <div class="fs-8 text-muted font-monospace">{{ k }}</div>
+            </div>
           </div>
-          <input class="form-control form-control-sm" type="url" [(ngModel)]="model[k]" (ngModelChange)="changed.emit()" [placeholder]="'https://…'">
+          <label class="form-label fs-8 mb-1" [for]="'st-' + k">URL profilo</label>
+          <input class="form-control form-control-sm" type="url" [id]="'st-' + k" [(ngModel)]="model[k]" (ngModelChange)="changed.emit()" [placeholder]="socialPlaceholder(k)">
           <div class="form-text fs-8" *ngIf="f.help">{{ f.help }}</div>
         </div>
       </div>
     </div>
+    <ng-template #socialEmpty>
+      <div class="alert alert-warning mb-0">Nessun campo social nel registro impostazioni.</div>
+    </ng-template>
   </ng-container>
 
   <ng-template #fieldTpl let-f>
@@ -475,6 +519,8 @@ export class SettingsStudiosComponent implements OnChanges {
   reveal: Record<string, boolean> = {};
   sidebarItems: SidebarItem[] = [];
 
+  constructor(private toast: ToastService) {}
+
   private readonly sidebarCatalog: SidebarItem[] = [
     { key: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
     { key: 'categorie', label: 'Categorie', icon: 'folder-kanban' },
@@ -491,7 +537,7 @@ export class SettingsStudiosComponent implements OnChanges {
     { key: 'impostazioni', label: 'Impostazioni', icon: 'settings' },
   ];
 
-  seoBaseKeys = ['seo.home_title', 'seo.default_title_suffix', 'seo.default_description', 'seo.keywords', 'seo.indexing_enabled', 'seo.sitemap_enabled', 'seo.robots_extra', 'seo.canonical_base', 'seo.google_site_verification', 'seo.bing_site_verification', 'seo.auto_generate_enabled'];
+  seoBaseKeys = ['seo.home_title', 'seo.default_title_suffix', 'seo.default_description', 'seo.keywords', 'seo.indexing_enabled', 'seo.sitemap_enabled', 'seo.robots_extra', 'seo.canonical_base', 'seo.google_site_verification', 'seo.bing_site_verification'];
   seoOgKeys = ['seo.og_title', 'seo.og_description', 'seo.og_type', 'seo.og_locale'];
   seoTwKeys = ['seo.twitter_card', 'seo.twitter_site', 'seo.twitter_creator', 'seo.twitter_title', 'seo.twitter_description'];
   seoSchemaKeys = ['seo.schema_org_type', 'seo.schema_org_extra'];
@@ -501,9 +547,12 @@ export class SettingsStudiosComponent implements OnChanges {
   googleExtraKeys = ['google.oauth_enabled', 'google.oauth_client_id', 'google.oauth_client_secret', 'google.geocoding_api_key', 'google.timezone_api_key', 'google.youtube_api_key'];
   googleConsoleKeys = ['google.search_console_property', 'google.tag_manager_server_key'];
 
+  paymentsGeneralKeys = ['payments.default_gateway', 'payments.currency', 'payments.statement_descriptor', 'payments.enabled', 'billing.vat_rate', 'billing.grace_days', 'billing.invoice_prefix'];
   stripeKeys = ['stripe.mode', 'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret', 'stripe.tax_rate_id'];
   paypalKeys = ['payments.paypal_enabled', 'paypal.mode', 'paypal.client_id', 'paypal.client_secret', 'paypal.webhook_id'];
+  nexiKeys = ['payments.nexi_enabled', 'nexi.mode', 'nexi.merchant_code', 'nexi.terminal_id', 'nexi.api_key', 'nexi.mac_key'];
   bankKeys = ['payments.bank_enabled', 'payments.bank_holder', 'payments.bank_iban', 'payments.bank_bic', 'payments.bank_bank_name', 'payments.bank_instructions'];
+  cashKeys = ['payments.cash_enabled', 'payments.cash_instructions'];
 
   brandLogoKeys = ['brand.logo', 'brand.logo_white', 'brand.logo_admin', 'brand.favicon', 'brand.og_image'];
   brandColorKeys = ['brand.color_primary', 'brand.color_accent', 'brand.color_dark'];
@@ -575,6 +624,17 @@ export class SettingsStudiosComponent implements OnChanges {
     } as Record<string, string>)[key] || 'share-2';
   }
 
+  socialPlaceholder(key: string): string {
+    return ({
+      'social.facebook': 'https://www.facebook.com/…',
+      'social.instagram': 'https://www.instagram.com/…',
+      'social.linkedin': 'https://www.linkedin.com/company/…',
+      'social.x': 'https://x.com/…',
+      'social.youtube': 'https://www.youtube.com/@…',
+      'social.tiktok': 'https://www.tiktok.com/@…',
+    } as Record<string, string>)[key] || 'https://…';
+  }
+
   ngOnChanges(changes: SimpleChanges) {
     if (changes['model'] || changes['kind'] || changes['fields']) {
       this.syncSidebarFromModel();
@@ -635,25 +695,52 @@ export class SettingsStudiosComponent implements OnChanges {
   }
 
   autoFillSeo() {
-    const name = this.siteName || 'BizWeek';
-    const tagline = this.model['site.tagline'] || 'Scopri le migliori attivita\' locali';
+    const name = (this.model['site.name'] || this.siteName || 'BizWeek').toString().trim() || 'BizWeek';
+    const tagline = (this.model['site.tagline'] || 'Scopri le migliori attivita\' locali').toString().trim();
     const home = `${name} — ${tagline}`.slice(0, 60);
     const desc = `${tagline}. Orari, contatti, recensioni e siti web delle attivita\' su ${name}.`.slice(0, 155);
-    this.model['seo.home_title'] = this.model['seo.home_title'] || home;
-    this.model['seo.default_description'] = this.model['seo.default_description'] || desc;
-    this.model['seo.og_title'] = this.model['seo.og_title'] || this.model['seo.home_title'];
-    this.model['seo.og_description'] = this.model['seo.og_description'] || this.model['seo.default_description'];
-    this.model['seo.twitter_title'] = this.model['seo.twitter_title'] || this.model['seo.home_title'];
-    this.model['seo.twitter_description'] = this.model['seo.twitter_description'] || this.model['seo.default_description'];
-    if (!this.model['seo.keywords'] || (typeof this.model['seo.keywords'] === 'string' && !String(this.model['seo.keywords']).trim())) {
-      this.model['seo.keywords'] = ['attivita locali', 'directory', name.toLowerCase(), 'recensioni', 'orari apertura'].join('\n');
+    const keywords = ['attivita locali', 'directory', name.toLowerCase(), 'recensioni', 'orari apertura'].join('\n');
+
+    // Sovrascrive i campi generabili: il pulsante deve sempre produrre un risultato visibile.
+    this.model['seo.home_title'] = home;
+    this.model['seo.default_description'] = desc;
+    this.model['seo.keywords'] = keywords;
+    this.model['seo.og_title'] = home;
+    this.model['seo.og_description'] = desc;
+    this.model['seo.og_locale'] = 'it_IT';
+    this.model['seo.og_type'] = 'website';
+    this.model['seo.twitter_title'] = home;
+    this.model['seo.twitter_description'] = desc;
+    this.model['seo.twitter_card'] = 'summary_large_image';
+    if (!this.model['seo.twitter_site']) {
+      this.model['seo.twitter_site'] = '@' + name.replace(/\s+/g, '').toLowerCase().slice(0, 14);
     }
-    this.model['seo.og_locale'] = this.model['seo.og_locale'] || 'it_IT';
-    this.model['seo.og_type'] = this.model['seo.og_type'] || 'website';
-    this.model['seo.twitter_card'] = this.model['seo.twitter_card'] || 'summary_large_image';
     this.model['seo.schema_org_type'] = this.model['seo.schema_org_type'] || 'Organization';
-    this.model['seo.robots_extra'] = this.model['seo.robots_extra'] || 'max-image-preview:large, max-snippet:-1';
-    this.model['seo.auto_generate_enabled'] = true;
+    const canonical = String(this.model['seo.canonical_base'] || 'https://www.bizweek.it').replace(/\/$/, '');
+    const sameAs = ['facebook', 'instagram', 'linkedin', 'x', 'youtube', 'tiktok']
+      .map(k => String(this.model['social.' + k] || '').trim())
+      .filter(Boolean);
+    const schemaExtra: any = { '@id': canonical + '/#organization' };
+    if (sameAs.length) { schemaExtra.sameAs = sameAs; }
+    const email = String(this.model['site.support_email'] || '').trim();
+    const phone = String(this.model['site.support_phone'] || '').trim();
+    if (email || phone) {
+      schemaExtra.contactPoint = [{
+        '@type': 'ContactPoint',
+        ...(email ? { email } : {}),
+        ...(phone ? { telephone: phone } : {}),
+        contactType: 'customer support',
+      }];
+    }
+    this.model['seo.schema_org_extra'] = JSON.stringify(schemaExtra, null, 2);
+    this.model['seo.robots_extra'] = 'max-image-preview:large, max-snippet:-1';
+    if (this.fieldMap['seo.canonical_base'] && !this.model['seo.canonical_base']) {
+      this.model['seo.canonical_base'] = 'https://www.bizweek.it';
+    }
+    if (this.fieldMap['seo.auto_generate_enabled']) {
+      this.model['seo.auto_generate_enabled'] = true;
+    }
     this.changed.emit();
+    this.toast.ok('Campi SEO compilati da nome e slogan della piattaforma');
   }
 }

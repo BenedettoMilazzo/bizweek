@@ -518,6 +518,8 @@ export class BusinessComponent implements OnInit {
             title: b.seo?.title || `${b.name} - ${b.primary_category?.name || ''} a ${l?.city || ''}`,
             description: b.seo?.description || b.short_description,
             path: b.url_path, image: b.cover || b.logo, jsonLd: b.json_ld, noindex: b.seo?.noindex,
+            ogTitle: b.seo?.og_title, ogDescription: b.seo?.og_description,
+            twitterTitle: b.seo?.twitter_title, twitterDescription: b.seo?.twitter_description,
           });
           if (this.auth.isBrowser) { this.track('listing_view'); }
         },

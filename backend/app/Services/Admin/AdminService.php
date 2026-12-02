@@ -304,8 +304,14 @@ class AdminService
     {
         $b = Business::findOrFail($id);
         $this->businesses->updateProfile($b, array_intersect_key($data, array_flip(['name', 'short_description', 'description'])), $by);
-        if (array_intersect_key($data, array_flip(['seo_title', 'seo_description', 'seo_noindex']))) {
-            $this->businesses->updateSeo($b, array_intersect_key($data, array_flip(['seo_title', 'seo_description', 'seo_noindex'])), $by);
+        $seo = array_intersect_key($data, array_flip(['seo_title', 'seo_description', 'seo_noindex', 'og_title', 'og_description', 'twitter_title', 'twitter_description']));
+        if ($seo) {
+            $this->businesses->updateSeo($b, $seo, $by);
+        }
+        if (array_key_exists('keywords', $data)) {
+            $settings = $b->settings ?? [];
+            $settings['seo_keywords'] = array_values(array_filter($data['keywords'], fn ($v) => is_string($v) && trim($v) !== ''));
+            $this->businesses->updateProfile($b, ['settings' => $settings], $by);
         }
         return $b->fresh();
     }
@@ -547,6 +553,14 @@ class AdminService
     {
         $plan = SubscriptionPlan::findOrFail($id);
         DB::transaction(function () use ($plan, $items) {
+            $codes = collect($items)->pluck('feature')->filter()->unique()->values();
+            $featureIds = Feature::whereIn('code', $codes)->pluck('id');
+            $query = PlanFeature::where('plan_id', $plan->id);
+            if ($featureIds->isEmpty()) {
+                $query->delete();
+            } else {
+                $query->whereNotIn('feature_id', $featureIds)->delete();
+            }
             foreach ($items as $it) {
                 $f = Feature::where('code', $it['feature'])->firstOrFail();
                 PlanFeature::query()->upsert([[
@@ -565,31 +579,170 @@ class AdminService
     // ---------------- abbonamenti e pagamenti
     public function subscriptions(array $p)
     {
-        $q = Subscription::withoutGlobalScopes()->with(['plan:id,code,name', 'price', 'business:id,name,slug'])->orderByDesc('id');
+        $q = Subscription::withoutGlobalScopes()->with(['plan:id,code,name', 'price', 'business:id,name,slug,deleted_at'])->orderByDesc('id');
         if (! empty($p['status'])) { $q->where('status', $p['status']); }
         if (! empty($p['plan'])) { $q->whereHas('plan', fn ($x) => $x->where('code', $p['plan'])); }
         if (! empty($p['business_id'])) { $q->where('business_id', $p['business_id']); }
+        if (! empty($p['q'])) {
+            $like = $this->like((string) $p['q']);
+            $q->where(function ($w) use ($like, $p) {
+                if (ctype_digit((string) $p['q'])) {
+                    $w->orWhere('subscriptions.id', (int) $p['q']);
+                }
+                $w->orWhere('subscriptions.gateway', 'like', $like)
+                    ->orWhereHas('business', fn ($b) => $b->where('name', 'like', $like)->orWhere('slug', 'like', $like))
+                    ->orWhereHas('plan', fn ($pl) => $pl->where('code', 'like', $like)->orWhere('name', 'like', $like));
+            });
+        }
         return $q->paginate(min(100, (int) ($p['per_page'] ?? 25)));
     }
 
-    /** Assegnazione manuale di un piano (omaggio/accordo commerciale): nessun addebito, gateway 'manual'. */
-    public function assignPlan(int $businessId, string $planCode, ?string $until, User $by): Subscription
+    /** Assegnazione manuale di un piano (omaggio/accordo commerciale): nessun addebito. */
+    public function assignPlan(int $businessId, string $planCode, ?string $until, User $by, string $gateway = 'manual', string $status = 'active'): Subscription
     {
         $b = Business::findOrFail($businessId);
         $plan = SubscriptionPlan::where('code', $planCode)->firstOrFail();
-        return DB::transaction(function () use ($b, $plan, $until, $by) {
+        $gateway = $this->normalizeSubscriptionGateway($gateway);
+        $status = in_array($status, ['active', 'trialing', 'past_due', 'incomplete'], true) ? $status : 'active';
+        return DB::transaction(function () use ($b, $plan, $until, $by, $gateway, $status) {
             $cur = $this->entitlements->currentSubscription($b);
             if ($cur && $cur->gateway === app(PaymentGateway::class)->name() && $cur->gateway_subscription_id) {
                 throw ApiException::conflict('GATEWAY_SUBSCRIPTION', 'L\'attivita\' ha un abbonamento a pagamento attivo: gestiscilo dal gateway');
             }
-            Subscription::withoutGlobalScopes()->where('business_id', $b->id)->whereIn('status', ['incomplete', 'trialing', 'active', 'past_due'])->update(['status' => 'canceled', 'ended_at' => now()]);
-            $s = Subscription::create(['business_id' => $b->id, 'plan_id' => $plan->id, 'status' => 'active', 'gateway' => 'manual',
-                'current_period_start' => now(), 'current_period_end' => $until, 'cancel_at_period_end' => (bool) $until]);
+            Subscription::withoutGlobalScopes()->where('business_id', $b->id)->whereIn('status', ['incomplete', 'trialing', 'active', 'past_due'])->update(['status' => 'canceled', 'ended_at' => now(), 'canceled_at' => now()]);
+            $s = Subscription::create([
+                'business_id' => $b->id,
+                'plan_id' => $plan->id,
+                'status' => $status,
+                'gateway' => $gateway,
+                'current_period_start' => now(),
+                'current_period_end' => $until,
+                'cancel_at_period_end' => (bool) $until,
+            ]);
             $this->entitlements->forget($b->id);
             $b->touch();
-            $this->audit->log('admin.subscription.assigned', $s, [], ['plan' => $plan->code, 'until' => $until], $b->id);
-            return $s;
+            $this->audit->log('admin.subscription.assigned', $s, [], ['plan' => $plan->code, 'until' => $until, 'gateway' => $gateway], $b->id);
+            return $s->load(['plan:id,code,name', 'business:id,name,slug']);
         });
+    }
+
+    /** Aggiorna piano/stato/scadenza di un abbonamento esistente (cambio piano = nuova riga). */
+    public function updateSubscription(int $subscriptionId, array $data, User $by): Subscription
+    {
+        $s = Subscription::withoutGlobalScopes()->with('plan')->findOrFail($subscriptionId);
+        $planCode = strtoupper((string) ($data['plan_code'] ?? $s->plan?->code ?? ''));
+        $gateway = $this->normalizeSubscriptionGateway($data['payment_method'] ?? $data['gateway'] ?? $s->gateway ?? 'manual');
+        $until = $data['until'] ?? null;
+        if ($until === '') { $until = null; }
+        $status = (string) ($data['status'] ?? $s->status);
+        $cancelAtEnd = array_key_exists('cancel_at_period_end', $data) ? (bool) $data['cancel_at_period_end'] : (bool) $s->cancel_at_period_end;
+
+        if ($planCode && $planCode !== ($s->plan?->code ?? '')) {
+            return $this->assignPlan((int) $s->business_id, $planCode, $until, $by, $gateway, in_array($status, ['canceled', 'expired'], true) ? 'active' : $status);
+        }
+
+        return DB::transaction(function () use ($s, $status, $until, $cancelAtEnd, $gateway, $by) {
+            $payload = [
+                'gateway' => $gateway,
+                'cancel_at_period_end' => $cancelAtEnd,
+            ];
+            if (in_array($status, ['active', 'trialing', 'past_due', 'canceled', 'expired', 'incomplete'], true)) {
+                $payload['status'] = $status;
+                if (in_array($status, ['canceled', 'expired'], true)) {
+                    $payload['canceled_at'] = $s->canceled_at ?: now();
+                    $payload['ended_at'] = $s->ended_at ?: now();
+                    $payload['cancel_at_period_end'] = false;
+                } elseif (in_array($s->status, ['canceled', 'expired'], true)) {
+                    $payload['canceled_at'] = null;
+                    $payload['ended_at'] = null;
+                }
+            }
+            if ($until !== null) {
+                $payload['current_period_end'] = $until;
+            }
+            $s->update($payload);
+            $this->entitlements->forget($s->business_id);
+            $this->audit->log('admin.subscription.updated', $s, [], ['status' => $s->status, 'gateway' => $s->gateway], $s->business_id);
+            return $s->fresh(['plan:id,code,name', 'business:id,name,slug']);
+        });
+    }
+
+    public function setCancelAtPeriodEnd(int $subscriptionId, bool $flag, User $by): Subscription
+    {
+        $s = Subscription::withoutGlobalScopes()->findOrFail($subscriptionId);
+        if (! in_array($s->status, ['active', 'trialing', 'past_due'], true)) {
+            throw ApiException::conflict('NOT_LIVE', 'Solo gli abbonamenti attivi possono essere disdetti a fine periodo');
+        }
+        $s->update(['cancel_at_period_end' => $flag]);
+        $this->entitlements->forget($s->business_id);
+        $this->audit->log('admin.subscription.cancel_at_period_end', $s, [], ['flag' => $flag], $s->business_id);
+        return $s->fresh(['plan:id,code,name', 'business:id,name,slug']);
+    }
+
+    public function cancelSubscription(int $subscriptionId, ?string $reason, User $by): Subscription
+    {
+        $s = Subscription::withoutGlobalScopes()->findOrFail($subscriptionId);
+        if (in_array($s->status, ['canceled', 'expired'], true)) {
+            return $s->load(['plan:id,code,name', 'business:id,name,slug']);
+        }
+        $s->update([
+            'status' => 'canceled',
+            'cancel_at_period_end' => false,
+            'canceled_at' => now(),
+            'ended_at' => now(),
+        ]);
+        $this->entitlements->forget($s->business_id);
+        $this->audit->log('admin.subscription.canceled', $s, [], ['reason' => $reason], $s->business_id);
+        return $s->fresh(['plan:id,code,name', 'business:id,name,slug']);
+    }
+
+    public function deleteSubscription(int $subscriptionId, User $by): void
+    {
+        $s = Subscription::withoutGlobalScopes()->findOrFail($subscriptionId);
+        $businessId = $s->business_id;
+        $s->delete();
+        $this->entitlements->forget($businessId);
+        $this->audit->log('admin.subscription.deleted', null, [], ['subscription_id' => $subscriptionId], $businessId);
+    }
+
+    public function bulkDeleteSubscriptions(array $ids, User $by): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $rows = Subscription::withoutGlobalScopes()->whereIn('id', $ids)->get();
+        $deleted = 0;
+        foreach ($rows as $s) {
+            $businessId = $s->business_id;
+            $s->delete();
+            $this->entitlements->forget($businessId);
+            $deleted++;
+        }
+        $this->audit->log('admin.subscription.bulk_deleted', null, [], ['ids' => $ids, 'deleted' => $deleted]);
+        return ['deleted' => $deleted];
+    }
+
+    public function subscriptionInvoicePdf(int $subscriptionId): string
+    {
+        $s = Subscription::withoutGlobalScopes()->findOrFail($subscriptionId);
+        $inv = Invoice::withoutGlobalScopes()->where('subscription_id', $s->id)->orderByDesc('id')->first()
+            ?: Invoice::withoutGlobalScopes()->where('business_id', $s->business_id)->orderByDesc('id')->first();
+        if (! $inv) {
+            throw ApiException::notFound('Fattura');
+        }
+        return app(\App\Services\Billing\InvoiceService::class)->pdf($inv);
+    }
+
+    private function normalizeSubscriptionGateway(string $raw): string
+    {
+        $raw = strtolower(trim($raw));
+        return match ($raw) {
+            'card', 'credit_card', 'stripe' => 'stripe',
+            'paypal' => 'paypal',
+            'nexi', 'xpay' => 'nexi',
+            'bank_transfer', 'bonifico', 'sepa', 'sepa_debit', 'bank' => 'bank',
+            'cash', 'contante', 'contanti' => 'cash',
+            'demo' => 'demo',
+            default => 'manual',
+        };
     }
 
     public function payments(array $p)

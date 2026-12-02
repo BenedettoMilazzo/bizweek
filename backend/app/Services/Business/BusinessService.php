@@ -68,12 +68,15 @@ class BusinessService
 
     public function profile(Business $b): array
     {
-        $b->load(['categories', 'tags', 'logo', 'cover']);
-        return array_merge($b->only(['id', 'uuid', 'name', 'slug', 'short_description', 'description', 'founded_year', 'status', 'status_reason', 'is_verified', 'published_at', 'logo_media_id', 'cover_media_id', 'rating_avg', 'reviews_count']), [
+        $b->load(['categories', 'tags', 'logo', 'cover', 'media', 'products']);
+        return array_merge($b->only(['id', 'uuid', 'name', 'slug', 'short_description', 'description', 'founded_year', 'status', 'status_reason', 'is_verified', 'published_at', 'logo_media_id', 'cover_media_id', 'rating_avg', 'reviews_count', 'seo_title', 'seo_description', 'seo_noindex', 'og_title', 'og_description', 'twitter_title', 'twitter_description']), [
             'logo_url' => $b->logo?->url,
             'cover_url' => $b->cover?->url,
             'categories' => $b->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'is_primary' => (bool) $c->pivot->is_primary]),
             'tags' => $b->tags->pluck('name'),
+            'keywords' => $b->settings['seo_keywords'] ?? [],
+            'media' => $b->media->map(fn ($m) => $m->toArray())->values(),
+            'products' => $b->products->values(),
         ]);
     }
 

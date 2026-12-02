@@ -17,6 +17,13 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
         Route::post('businesses/bulk', [A::class, 'bulk']);
         Route::get('businesses/{id}', [A::class, 'business'])->whereNumber('id');
         Route::put('businesses/{id}', [A::class, 'updateBusiness'])->whereNumber('id');
+        Route::post('businesses/{id}/media', [A::class, 'businessMediaUpload'])->whereNumber('id');
+        Route::get('businesses/{id}/messages', [A::class, 'businessMessages'])->whereNumber('id');
+        Route::put('businesses/{id}/messages/{messageId}', [A::class, 'updateBusinessMessage'])->whereNumber('id')->whereNumber('messageId');
+        Route::get('businesses/{id}/products', [A::class, 'businessProducts'])->whereNumber('id');
+        Route::post('businesses/{id}/products', [A::class, 'storeBusinessProduct'])->whereNumber('id');
+        Route::put('businesses/{id}/products/{productId}', [A::class, 'updateBusinessProduct'])->whereNumber('id')->whereNumber('productId');
+        Route::delete('businesses/{id}/products/{productId}', [A::class, 'destroyBusinessProduct'])->whereNumber('id')->whereNumber('productId');
         Route::post('businesses/{id}/{action}', [A::class, 'businessAction'])->whereIn('action', ['suspend', 'activate', 'verify', 'publish', 'reject']);
         Route::put('businesses/{id}/feature-overrides', [A::class, 'featureOverrides']);
     });
@@ -52,8 +59,15 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
 
     Route::middleware('aperm:admin.billing.manage')->group(function () {
         Route::get('subscriptions', [A::class, 'subscriptions']);
+        Route::put('subscriptions/{subscriptionId}', [A::class, 'updateSubscription'])->whereNumber('subscriptionId');
+        Route::post('subscriptions/bulk-delete', [A::class, 'bulkDeleteSubscriptions']);
+        Route::post('subscriptions/{subscriptionId}/cancel', [A::class, 'cancelSubscription'])->whereNumber('subscriptionId');
+        Route::post('subscriptions/{subscriptionId}/cancel-at-period-end', [A::class, 'cancelSubscriptionAtPeriodEnd'])->whereNumber('subscriptionId');
+        Route::delete('subscriptions/{subscriptionId}', [A::class, 'destroySubscription'])->whereNumber('subscriptionId');
+        Route::get('subscriptions/{subscriptionId}/invoice/pdf', [A::class, 'subscriptionInvoicePdf'])->whereNumber('subscriptionId');
         Route::get('payments', [A::class, 'payments']);
         Route::get('invoices', [A::class, 'invoices']);
+        Route::post('payments/{paymentId}/refund', [A::class, 'refund'])->whereNumber('paymentId');
     });
 
     Route::middleware('aperm:admin.moderation.manage')->group(function () {
@@ -85,6 +99,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
         Route::get('settings', [S::class, 'index']);
         Route::put('settings', [S::class, 'update']);
         Route::post('settings/media', [S::class, 'upload']);
+        Route::post('settings/partner-media', [S::class, 'uploadPartner']);
         Route::post('settings/test/{channel}', [S::class, 'test'])->whereIn('channel', ['mail', 'telegram', 'whatsapp', 'newsletter', 'openai', 'stripe'])->middleware('throttle:10,1');
     });
 
@@ -92,8 +107,6 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
     Route::middleware('platform:super_admin')->group(function () {
         Route::put('plans/{planId}', [A::class, 'updatePlan']);
         Route::put('plans/{planId}/features', [A::class, 'updatePlanFeatures']);
-        Route::put('subscriptions/{subscriptionId}', [A::class, 'updateSubscription']);
-        Route::post('payments/{paymentId}/refund', [A::class, 'refund']);
         Route::post('locations/import', [A::class, 'importLocations']);
     });
 });

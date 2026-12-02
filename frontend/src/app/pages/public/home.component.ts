@@ -367,7 +367,9 @@ export class HomeComponent implements OnInit {
   ngOnInit() {
     const s = this.settings, name = s.get<string>('site.name', 'BizWeek');
     const sameAs = ['facebook', 'instagram', 'linkedin', 'x', 'youtube', 'tiktok'].map(k => s.get<string>('social.' + k)).filter(Boolean);
-    const org: any = { '@context': 'https://schema.org', '@type': 'Organization', name: s.get('company.legal_name', name), url: environment.siteUrl };
+    const base = (s.get<string>('seo.canonical_base') || environment.siteUrl || '').replace(/\/$/, '');
+    const schemaType = s.get<string>('seo.schema_org_type', 'Organization') || 'Organization';
+    const org: any = { '@context': 'https://schema.org', '@type': schemaType, name: s.get('company.legal_name', name), url: base || environment.siteUrl };
     if (s.get('brand.logo')) { org.logo = s.get('brand.logo'); }
     if (s.get('site.support_email')) { org.email = s.get('site.support_email'); }
     if (s.get('site.support_phone')) { org.telephone = s.get('site.support_phone'); }
@@ -383,6 +385,13 @@ export class HomeComponent implements OnInit {
       };
     }
     if (sameAs.length) { org.sameAs = sameAs; }
+    const extraRaw = s.get<string>('seo.schema_org_extra');
+    if (extraRaw) {
+      try {
+        const extra = JSON.parse(extraRaw);
+        if (extra && typeof extra === 'object' && !Array.isArray(extra)) { Object.assign(org, extra); }
+      } catch { /* ignore invalid JSON from settings */ }
+    }
     this.seo.set({
       title: s.get('seo.home_title', name + ' - Scopri le migliori attivita\' vicino a te'),
       description: s.get('seo.default_description', 'Cerca ristoranti, professionisti, negozi e servizi vicino a te: orari, contatti, recensioni e siti web.'),

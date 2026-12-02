@@ -78,8 +78,12 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
 @Component({
   selector: 'ins-admin-edit-home', standalone: true, imports: [...COMMON, ...SHARED, FormsModule, DragDropModule],
   styles: [`
+    :host { display: block; min-width: 0; }
+    .eh-page { min-width: 0; }
     .eh-card { border-radius: 1.2rem; border: 1px solid rgba(226,232,240,.95); box-shadow: 0 8px 28px rgba(15,23,42,.05); }
+    .eh-card, .eh-card .card-body { min-width: 0; }
     .eh-card .card-header { background: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-weight: 700; }
+    .eh-actions { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; width: 100%; }
     .img-prev {
       max-height: 56px; max-width: 200px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 50% / 16px 16px;
       border: 1px solid var(--ins-line); border-radius: .4rem; padding: .25rem;
@@ -112,7 +116,7 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
     .cdk-drag-placeholder { opacity: .35; }
     .nav-links-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .55rem; }
     .nav-link-row {
-      display: grid; grid-template-columns: auto auto 1fr 1.2fr auto auto; gap: .55rem; align-items: center;
+      display: grid; grid-template-columns: auto auto minmax(140px, 1fr) minmax(180px, 1.2fr) auto auto; gap: .55rem; align-items: center;
       background: #fff; border: 1px solid #E2E8F0; border-radius: .85rem; padding: .65rem .75rem;
     }
     .nav-link-row .grip { cursor: grab; color: #94A3B8; }
@@ -121,12 +125,19 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
       display: inline-flex; align-items: center; justify-content: center;
       font-size: .7rem; font-weight: 800; color: #475569;
     }
+    @media (max-width: 991.98px) {
+      .nav-link-row { grid-template-columns: auto auto minmax(120px, 1fr) auto; }
+      .nav-link-row .url-col { grid-column: 3 / 5; }
+    }
     @media (max-width: 767.98px) {
       .nav-link-row { grid-template-columns: auto 1fr auto; }
-      .nav-link-row .idx, .nav-link-row .url-col { display: none; }
+      .nav-link-row .idx { display: none; }
+      .nav-link-row .url-col { grid-column: 2 / 4; }
+      .eh-actions { flex-wrap: wrap; }
     }
   `],
   template: `
+  <div class="eh-page">
   <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
     <div>
       <div class="text-uppercase fw-bold opacity-75 fs-8 mb-1" style="letter-spacing:.08em">Portale</div>
@@ -187,7 +198,7 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
         </button>
       </div>
       <div class="col-12 pt-2">
-        <button class="btn btn-primary" (click)="saveTopbar()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva topbar</button>
+        <div class="eh-actions"><a class="btn btn-outline-secondary" routerLink="/admin">Indietro</a><button type="button" class="btn btn-primary" (click)="saveTopbar()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva</button></div>
       </div>
     </div>
   </div>
@@ -255,7 +266,7 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
         </div>
       </div>
       <div class="col-12 pt-2">
-        <button class="btn btn-primary" (click)="saveNavbar()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva navbar</button>
+        <div class="eh-actions"><a class="btn btn-outline-secondary" routerLink="/admin">Indietro</a><button type="button" class="btn btn-primary" (click)="saveNavbar()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva</button></div>
       </div>
     </div>
   </div>
@@ -373,9 +384,10 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
       </div>
       <div class="col-12"><p class="text-muted fs-7 mb-0">I social della topbar si impostano nella tab Topbar.</p></div>
       <div class="col-12 pt-2">
-        <button class="btn btn-primary" (click)="saveFooter()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva footer</button>
+        <div class="eh-actions"><a class="btn btn-outline-secondary" routerLink="/admin">Indietro</a><button type="button" class="btn btn-primary" (click)="saveFooter()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva</button></div>
       </div>
     </div>
+  </div>
   </div>
   `,
 })

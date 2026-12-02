@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Municipality;
+use App\Models\Business;
 use App\Models\Permission;
 use App\Models\Province;
 use App\Models\Region;
@@ -11,13 +12,16 @@ use App\Models\Role;
 use App\Models\Feature;
 use App\Services\Admin\AdminCrudService;
 use App\Services\Admin\AdminService;
+use App\Services\Business\CatalogService;
+use App\Services\Business\MediaService;
 use App\Support\ApiResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
 /** Backoffice /admin/* (ruoli super_admin, admin). Le operazioni sensibili sono riservate al super_admin nelle rotte. */
 class AdminController extends Controller
 {
-    public function __construct(private AdminService $admin, private AdminCrudService $crud) {}
+    public function __construct(private AdminService $admin, private AdminCrudService $crud, private CatalogService $catalog, private MediaService $media) {}
 
     public function dashboard()
     {
@@ -43,8 +47,71 @@ class AdminController extends Controller
     public function updateBusiness(Request $r, int $id)
     {
         $data = $r->validate(['name' => 'sometimes|string|max:191', 'short_description' => 'sometimes|nullable|string|max:300', 'description' => 'sometimes|nullable|string|max:20000',
-            'seo_title' => 'sometimes|nullable|string|max:70', 'seo_description' => 'sometimes|nullable|string|max:170', 'seo_noindex' => 'sometimes|boolean']);
+            'seo_title' => 'sometimes|nullable|string|max:70', 'seo_description' => 'sometimes|nullable|string|max:170', 'seo_noindex' => 'sometimes|boolean',
+            'og_title' => 'sometimes|nullable|string|max:120', 'og_description' => 'sometimes|nullable|string|max:300',
+            'twitter_title' => 'sometimes|nullable|string|max:120', 'twitter_description' => 'sometimes|nullable|string|max:300',
+            'slug' => 'sometimes|string|max:191', 'keywords' => 'sometimes|array|max:30', 'keywords.*' => 'string|max:80']);
         return ApiResponse::ok($this->admin->updateBusiness($id, $data, $r->user()));
+    }
+
+    public function businessMediaUpload(Request $r, int $id)
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        $data = $r->validate(['file' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:8192', 'collection' => 'required|in:logo,cover,gallery', 'alt_text' => 'nullable|string|max:191']);
+        $media = $this->media->upload($b, $r->file('file'), $data['collection'], $data['alt_text'] ?? null, $r->user()->id);
+        $b = $b->fresh();
+        return ApiResponse::created(['media' => $media, 'logo_media_id' => $b->logo_media_id, 'cover_media_id' => $b->cover_media_id, 'logo_url' => $b->logo?->url, 'cover_url' => $b->cover?->url]);
+    }
+
+    public function businessMessages(Request $r, int $id)
+    {
+        Business::withTrashed()->findOrFail($id);
+        $q = DB::table('business_messages')->where('business_id', $id)->orderByDesc('id');
+        if ($r->filled('status')) { $q->where('status', $r->query('status')); }
+        return ApiResponse::paginated($q->paginate(min(100, (int) $r->query('per_page', 25))));
+    }
+
+    public function updateBusinessMessage(Request $r, int $id, int $messageId)
+    {
+        Business::withTrashed()->findOrFail($id);
+        $data = $r->validate(['status' => 'required|in:new,read,archived,spam']);
+        $updated = DB::table('business_messages')->where('business_id', $id)->where('id', $messageId)->update(['status' => $data['status'], 'updated_at' => now()]);
+        abort_unless($updated, 404);
+        return ApiResponse::ok(DB::table('business_messages')->where('id', $messageId)->first());
+    }
+
+    public function businessProducts(Request $r, int $id)
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        return ApiResponse::ok($this->catalog->list($b, 'products'));
+    }
+
+    public function storeBusinessProduct(Request $r, int $id)
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        return ApiResponse::created($this->catalog->create($b, 'products', $this->productRules($r)));
+    }
+
+    public function updateBusinessProduct(Request $r, int $id, int $productId)
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        return ApiResponse::ok($this->catalog->update($b, 'products', $productId, $this->productRules($r, true)));
+    }
+
+    public function destroyBusinessProduct(int $id, int $productId)
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        $this->catalog->delete($b, 'products', $productId);
+        return ApiResponse::ok(['deleted' => true]);
+    }
+
+    private function productRules(Request $r, bool $partial = false): array
+    {
+        return $r->validate([
+            'name' => ($partial ? 'sometimes|' : '').'required|string|max:150', 'description' => 'nullable|string|max:3000', 'is_active' => 'boolean', 'media_id' => 'nullable|integer',
+            'sku' => 'nullable|string|max:64', 'price' => 'nullable|numeric|min:0|max:9999999', 'sale_price' => 'nullable|numeric|min:0',
+            'availability' => 'nullable|in:in_stock,out_of_stock,on_request,preorder', 'brand' => 'nullable|string|max:100',
+        ]);
     }
 
     public function businessAction(Request $r, int $id, string $action)
@@ -205,7 +272,7 @@ class AdminController extends Controller
 
     public function updatePlanFeatures(Request $r, int $planId)
     {
-        $data = $r->validate(['items' => 'required|array', 'items.*.feature' => 'required|string|exists:features,code', 'items.*.value' => 'present']);
+        $data = $r->validate(['items' => 'present|array', 'items.*.feature' => 'required|string|exists:features,code', 'items.*.value' => 'present']);
         return ApiResponse::ok($this->admin->updatePlanFeatures($planId, $data['items']));
     }
 
@@ -214,8 +281,59 @@ class AdminController extends Controller
 
     public function updateSubscription(Request $r, int $subscriptionId)
     {
-        $data = $r->validate(['business_id' => 'required|integer|exists:businesses,id', 'plan_code' => 'required|exists:subscription_plans,code', 'until' => 'nullable|date|after:now']);
-        return ApiResponse::ok($this->admin->assignPlan($data['business_id'], $data['plan_code'], $data['until'] ?? null, $r->user()));
+        $data = $r->validate([
+            'business_id' => 'required|integer|exists:businesses,id',
+            'plan_code' => 'required|exists:subscription_plans,code',
+            'until' => 'nullable|date',
+            'status' => 'nullable|in:active,trialing,past_due,canceled,expired,incomplete',
+            'payment_method' => 'nullable|string|max:40',
+            'gateway' => 'nullable|string|max:40',
+            'cancel_at_period_end' => 'nullable|boolean',
+        ]);
+        if ($subscriptionId <= 0) {
+            return ApiResponse::ok($this->admin->assignPlan(
+                (int) $data['business_id'],
+                $data['plan_code'],
+                $data['until'] ?? null,
+                $r->user(),
+                $data['payment_method'] ?? $data['gateway'] ?? 'manual',
+                $data['status'] ?? 'active',
+            ));
+        }
+        return ApiResponse::ok($this->admin->updateSubscription($subscriptionId, $data, $r->user()));
+    }
+
+    public function cancelSubscription(Request $r, int $subscriptionId)
+    {
+        $data = $r->validate(['reason' => 'nullable|string|max:255']);
+        return ApiResponse::ok($this->admin->cancelSubscription($subscriptionId, $data['reason'] ?? null, $r->user()));
+    }
+
+    public function cancelSubscriptionAtPeriodEnd(Request $r, int $subscriptionId)
+    {
+        $data = $r->validate(['cancel_at_period_end' => 'required|boolean']);
+        return ApiResponse::ok($this->admin->setCancelAtPeriodEnd($subscriptionId, (bool) $data['cancel_at_period_end'], $r->user()));
+    }
+
+    public function destroySubscription(int $subscriptionId, Request $r)
+    {
+        $this->admin->deleteSubscription($subscriptionId, $r->user());
+        return ApiResponse::ok(['deleted' => true]);
+    }
+
+    public function bulkDeleteSubscriptions(Request $r)
+    {
+        $data = $r->validate(['ids' => 'required|array|min:1|max:200', 'ids.*' => 'integer']);
+        return ApiResponse::ok($this->admin->bulkDeleteSubscriptions($data['ids'], $r->user()));
+    }
+
+    public function subscriptionInvoicePdf(int $subscriptionId)
+    {
+        $pdf = $this->admin->subscriptionInvoicePdf($subscriptionId);
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="fattura-abbonamento-'.$subscriptionId.'.pdf"',
+        ]);
     }
 
     public function payments(Request $r) { return ApiResponse::paginated($this->admin->payments($r->query())); }

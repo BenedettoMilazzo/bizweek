@@ -8,6 +8,7 @@ import { SiteSettings } from '../core/site-settings.service';
 import { ConsentService } from '../core/consent.service';
 import { SocialIconComponent } from '../shared/social-icon.component';
 import { NewsletterBandComponent } from '../shared/newsletter-band.component';
+import { PartnersCarouselComponent } from '../shared/partners-carousel.component';
 
 const SOCIAL: [string, string][] = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']];
 
@@ -23,7 +24,7 @@ const DEFAULT_NAV: NavLink[] = [
 ];
 
 @Component({
-  selector: 'ins-public-shell', standalone: true, imports: [...COMMON, FormsModule, SocialIconComponent, NewsletterBandComponent],
+  selector: 'ins-public-shell', standalone: true, imports: [...COMMON, FormsModule, SocialIconComponent, NewsletterBandComponent, PartnersCarouselComponent],
   styles: [`
     :host { display: flex; flex-direction: column; min-height: 100vh; }
     .utility-topbar {
@@ -304,6 +305,7 @@ const DEFAULT_NAV: NavLink[] = [
 
   <div class="site-end" *ngIf="!blocked">
     <div class="nl-shell">
+      <ins-partners-carousel></ins-partners-carousel>
       <ins-newsletter-band [flat]="true"></ins-newsletter-band>
     </div>
     <footer class="site-footer">

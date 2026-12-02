@@ -684,9 +684,11 @@ export class AdminBillingComponent implements OnInit {
   assignBizQ = ''; assignBizResults: any[] = []; private assignBizTimer: any;
   plans: { code: string; label: string }[] = [];
   payMethods = [
-    { value: 'card', label: 'Carta' },
+    { value: 'card', label: 'Carta / Stripe' },
     { value: 'paypal', label: 'PayPal' },
+    { value: 'nexi', label: 'Nexi' },
     { value: 'bank_transfer', label: 'Bonifico' },
+    { value: 'cash', label: 'Contante' },
     { value: 'manual', label: 'Manuale' },
   ];
   subStatuses = [
@@ -764,7 +766,9 @@ export class AdminBillingComponent implements OnInit {
     const labels: Record<string, string> = {
       card: 'Carta', credit_card: 'Carta', stripe: 'Carta',
       paypal: 'PayPal',
-      bank_transfer: 'Bonifico', bonifico: 'Bonifico', sepa_debit: 'Bonifico', sepa: 'Bonifico',
+      nexi: 'Nexi', xpay: 'Nexi',
+      bank_transfer: 'Bonifico', bonifico: 'Bonifico', sepa_debit: 'Bonifico', sepa: 'Bonifico', bank: 'Bonifico',
+      cash: 'Contante', contante: 'Contante', contanti: 'Contante',
       manual: 'Manuale', demo: 'Demo',
     };
     const label = labels[raw] || (raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '—');
@@ -844,11 +848,14 @@ export class AdminBillingComponent implements OnInit {
     });
   }
   openPlanModal(s: any) {
-    const raw = String(s.payment_method || '').toLowerCase();
-    const method = ['card', 'paypal', 'bank_transfer', 'manual'].includes(raw) ? raw
+    const raw = String(s.payment_method || s.gateway || '').toLowerCase();
+    const method = ['card', 'paypal', 'nexi', 'bank_transfer', 'cash', 'manual'].includes(raw) ? raw
       : raw === 'stripe' || raw === 'credit_card' ? 'card'
-        : raw === 'bonifico' || raw === 'sepa' || raw === 'sepa_debit' ? 'bank_transfer'
-          : 'manual';
+        : raw === 'xpay' ? 'nexi'
+          : raw === 'bank' || raw === 'bonifico' || raw === 'sepa' || raw === 'sepa_debit' ? 'bank_transfer'
+            : raw === 'contante' || raw === 'contanti' ? 'cash'
+              : raw === 'demo' ? 'manual'
+                : 'manual';
     this.planForm = {
       id: s.id,
       business_id: s.business_id,

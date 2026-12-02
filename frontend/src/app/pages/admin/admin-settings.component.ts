@@ -143,12 +143,14 @@ interface HealthCard {
 
     .save-bar {
       position: sticky; bottom: 0; z-index: 3;
-      display: flex; flex-wrap: wrap; gap: .55rem; align-items: center;
+      display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; justify-content: flex-end;
       padding: .8rem 1.35rem; margin: 0;
       background: rgba(255,255,255,.92); backdrop-filter: blur(12px);
       border-top: 1px solid #E2E8F0;
       box-shadow: 0 -6px 20px rgba(15,23,42,.04);
     }
+    .save-tools { margin-right: auto; }
+    .save-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: .55rem; }
     .tag {
       display: inline-flex; align-items: center; border-radius: 999px; padding: .18rem .55rem;
       font-size: .7rem; font-weight: 650; background: #F1F5F9; color: #475569;
@@ -344,7 +346,42 @@ interface HealthCard {
             (removeFile)="removeImage(g, $any($event))">
           </ins-settings-studios>
 
-          <div *ngIf="!isStudio(g.key)">
+          <div *ngIf="g.key === 'partners'" class="settings-card">
+            <div class="card-head">
+              <h3><lucide-icon name="heart-handshake" [size]="15" class="text-primary"></lucide-icon> Partners del portale</h3>
+              <p class="help">Carica un logo, assegna un nome e inserisci il link del partner. L'ordine qui sotto e' quello del carosello pubblico.</p>
+            </div>
+            <div class="card-body">
+              <div class="row g-3">
+                <div class="col-12" *ngFor="let p of partnerItems; let i = index">
+                  <div class="border rounded-3 p-3 d-flex flex-wrap align-items-center gap-3">
+                    <div class="partner-admin-logo">
+                      <img *ngIf="p.logo; else noPartnerLogo" [src]="p.logo" [alt]="p.name || 'Partner'">
+                      <ng-template #noPartnerLogo><lucide-icon name="image" [size]="20" class="text-muted"></lucide-icon></ng-template>
+                    </div>
+                    <div class="flex-grow-1" style="min-width:180px">
+                      <label class="form-label fs-7 mb-1">Nome</label>
+                      <input class="form-control" [(ngModel)]="p.name" (ngModelChange)="touch(g.key)" placeholder="Nome partner">
+                    </div>
+                    <div class="flex-grow-1" style="min-width:220px">
+                      <label class="form-label fs-7 mb-1">Link</label>
+                      <input class="form-control" type="url" [(ngModel)]="p.url" (ngModelChange)="touch(g.key)" placeholder="https://...">
+                    </div>
+                    <div class="d-flex align-items-end gap-2">
+                      <label class="btn btn-sm btn-outline-primary mb-0">Carica logo<input type="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="uploadPartner(i, $event)"></label>
+                      <button type="button" class="btn btn-sm btn-outline-danger" (click)="removePartner(i, g.key)" aria-label="Rimuovi partner"><lucide-icon name="trash-2" [size]="14"></lucide-icon></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addPartner(g.key)" [disabled]="partnerItems.length >= 24"><lucide-icon name="plus" [size]="14"></lucide-icon> Aggiungi partner</button>
+                <span class="text-muted fs-8 align-self-center">{{ partnerItems.length }}/24</span>
+              </div>
+            </div>
+          </div>
+
+          <div *ngIf="!isStudio(g.key) && g.key !== 'partners'">
             <div class="settings-card" *ngFor="let sec of sectionsFor(g)">
               <div class="card-head">
                 <h3><lucide-icon [name]="sec.icon" [size]="15" class="text-primary"></lucide-icon> {{ sec.label }}</h3>
@@ -422,12 +459,14 @@ interface HealthCard {
           </div>
         </div>
         <div class="save-bar">
-          <button class="btn btn-primary" (click)="save(g)" [disabled]="busy || !dirty[g.key]" data-action="save"><lucide-icon name="save" [size]="16"></lucide-icon> Salva {{ g.label | lowercase }}</button>
-          <button class="btn btn-light" (click)="reset(g)" [disabled]="busy || !dirty[g.key]">Annulla modifiche</button>
           <ng-container *ngIf="g.test">
-            <button class="btn btn-outline-secondary ms-md-auto" (click)="test(g)" [disabled]="testing || dirty[g.key]" [title]="dirty[g.key] ? 'Salva prima di provare' : ''" [attr.data-test]="g.test">
+            <button class="btn btn-outline-secondary save-tools" (click)="test(g)" [disabled]="testing || dirty[g.key]" [title]="dirty[g.key] ? 'Salva prima di provare' : ''" [attr.data-test]="g.test">
               <lucide-icon name="flask-conical" [size]="16"></lucide-icon> {{ testLabel(g.test) }}</button>
           </ng-container>
+          <div class="save-actions">
+            <a class="btn btn-outline-secondary" routerLink="/admin">Indietro</a>
+            <button class="btn btn-primary" (click)="save(g)" [disabled]="busy || !dirty[g.key]" data-action="save"><lucide-icon name="save" [size]="16"></lucide-icon> Salva</button>
+          </div>
           <div class="w-100 fs-7" *ngIf="testResult && testResult.group === g.key"><span [class]="testResult.ok ? 'text-success' : 'text-danger'">{{ testResult.message }}</span></div>
         </div>
       </section>
@@ -639,6 +678,33 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     const hasItems = this.navCategories.some(c => c.items.length > 0);
     const showPanoramica = this.canSettings && this.matchesNav('panoramica');
     return !hasItems && !showPanoramica;
+  }
+
+  get partnerItems(): any[] {
+    return Array.isArray(this.model['partners.items']) ? this.model['partners.items'] : (this.model['partners.items'] = []);
+  }
+
+  addPartner(group: string) {
+    if (this.partnerItems.length >= 24) { return; }
+    this.partnerItems.push({ name: '', url: '', logo: '' });
+    this.touch(group);
+  }
+
+  removePartner(index: number, group: string) {
+    this.partnerItems.splice(index, 1);
+    this.touch(group);
+  }
+
+  uploadPartner(index: number, ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0]; input.value = '';
+    if (!file || !this.partnerItems[index]) { return; }
+    const fd = new FormData(); fd.append('file', file);
+    this.busy = true;
+    this.api.upload<any>('/admin/settings/partner-media', fd).subscribe({
+      next: r => { this.busy = false; this.partnerItems[index].logo = r.url; this.touch('partners'); this.toast.ok('Logo partner caricato'); },
+      error: e => { this.busy = false; this.toast.error(apiError(e)); },
+    });
   }
 
   isStudio(key: string): boolean { return (this.studioKeys as readonly string[]).includes(key); }
