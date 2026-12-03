@@ -6,6 +6,7 @@ import { COMMON, SHARED } from '../../shared/shared';
 import { ApiService, apiError, fieldErrors } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ToastService } from '../../core/toast.service';
+import { environment } from '../../../environments/environment';
 
 /** Creazione di una nuova attivita' (anche da utente senza attivita'). */
 @Component({
@@ -30,17 +31,33 @@ import { ToastService } from '../../core/toast.service';
 export class NewBusinessComponent implements OnInit {
   f: any = { name: '', vat_number: '', short_description: '', category_id: null, location: { address_line: '', street_number: '', postal_code: '', municipality_id: null } };
   cats: any[] = []; cities: any[] = []; cityLabel = ''; q$ = new Subject<string>(); err: Record<string, string> = {}; busy = false;
-  constructor(private api: ApiService, private auth: AuthService, private toast: ToastService, private router: Router) {
+  constructor(private api: ApiService, private auth: AuthService, private toast: ToastService, private router: Router, private route: ActivatedRoute) {
     this.q$.pipe(debounceTime(250), distinctUntilChanged(), switchMap(q => q.length > 1 ? this.api.get<any[]>('/public/locations/search', { q }) : of([]))).subscribe(r => this.cities = r.slice(0, 8));
   }
-  ngOnInit() { this.api.get<any[]>('/public/categories').subscribe(r => { const flat: any[] = []; const w = (l: any[]) => l.forEach(c => { flat.push(c); w(c.children || []); }); w(r); this.cats = flat; }); }
+  selectedPlan = ''; selectedInterval: 'month' | 'year' = 'month';
+  ngOnInit() {
+    this.selectedPlan = (this.route.snapshot.queryParamMap.get('plan') || '').toUpperCase();
+    this.selectedInterval = (this.route.snapshot.queryParamMap.get('interval') || 'month') as 'month' | 'year';
+    this.api.get<any[]>('/public/categories').subscribe(r => { const flat: any[] = []; const w = (l: any[]) => l.forEach(c => { flat.push(c); w(c.children || []); }); w(r); this.cats = flat; });
+  }
   pick(c: any) { this.f.location.municipality_id = c.id; this.cityLabel = c.name + ' (' + c.province + ')'; this.cities = []; if (c.postal_codes?.length === 1 || !this.f.location.postal_code) { this.f.location.postal_code = c.postal_codes?.[0] || ''; } }
   save() {
     this.busy = true; this.err = {};
     const body = { ...this.f, vat_number: this.f.vat_number || null };
     this.api.post<any>('/businesses', body).subscribe({
-      next: b => this.auth.refresh().subscribe(() => { const m = this.auth.user?.businesses?.find(x => x.id === b.id); if (m) { this.auth.selectBusiness(m); } this.busy = false; this.toast.ok('Attivita\' creata'); this.router.navigate(['/area']); }),
+      next: b => this.auth.refresh().subscribe(() => {
+        const m = this.auth.user?.businesses?.find(x => x.id === b.id); if (m) { this.auth.selectBusiness(m); }
+        if (this.selectedPlan && this.selectedPlan !== 'FREE') { this.startCheckout(); return; }
+        this.busy = false; this.toast.ok('Attivita\' creata'); this.router.navigate(['/area']);
+      }),
       error: e => { this.busy = false; this.err = fieldErrors(e); this.toast.error(apiError(e)); },
+    });
+  }
+  private startCheckout() {
+    const back = environment.siteUrl + '/area/abbonamento';
+    this.api.post<any>('/subscription/checkout', { plan_code: this.selectedPlan, interval: this.selectedInterval, success_url: back + '?checkout=success', cancel_url: back + '?checkout=cancel' }).subscribe({
+      next: r => { this.busy = false; if (r?.url) { window.location.href = r.url; } else { this.router.navigate(['/area/abbonamento']); } },
+      error: e => { this.busy = false; this.toast.error(apiError(e)); this.router.navigate(['/area/abbonamento']); },
     });
   }
 }

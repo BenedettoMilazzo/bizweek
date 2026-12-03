@@ -31,7 +31,7 @@ export class SiteSettings {
 
   /** Ricarica dopo un salvataggio dal pannello admin. */
   reload(): void {
-    this.api.get<Record<string, any>>('/public/settings').subscribe(v => { this.s = v; this.apply(); });
+    this.api.get<Record<string, any>>('/public/settings', { _refresh: Date.now() }).subscribe(v => { this.s = v; this.apply(); });
   }
 
   get<T = any>(key: string, fallback?: T): T { const v = this.s[key]; return (v === null || v === undefined || v === '' ? fallback : v) as T; }

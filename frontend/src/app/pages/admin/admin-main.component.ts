@@ -8,6 +8,7 @@ import { ApiService, apiError, fieldErrors } from '../../core/api.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../core/confirm.service';
 import { SiteSettings } from '../../core/site-settings.service';
+import { AuthService } from '../../core/auth.service';
 import { ChartComponent, COLORS } from '../area/chart.component';
 
 @Component({
@@ -71,7 +72,10 @@ import { ChartComponent, COLORS } from '../area/chart.component';
     html[data-panel-theme='dark'] .meta-strip { border-top-color: #1F2937; color: #94A3B8; }
   `],
   template: `
-  <ins-spinner *ngIf="!d"></ins-spinner>
+  <ins-spinner *ngIf="hasDashboard && !d"></ins-spinner>
+  <div class="alert alert-warning" *ngIf="!hasDashboard">
+    Non hai il permesso per visualizzare la Dashboard. Usa una delle sezioni abilitate nel menu laterale.
+  </div>
   <ng-container *ngIf="d">
     <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
       <div>
@@ -187,6 +191,7 @@ export class AdminDashboardComponent implements OnInit {
   revLabels: string[] = []; revData: any[] = [];
   planLabels: string[] = []; planData: any[] = [];
   searches: any[] = [];
+  hasDashboard = false;
   funnelRows: { key: string; label: string; count: number; pct: number; color: string }[] = [];
   deltaUsers: number | null = null;
   deltaBusinesses: number | null = null;
@@ -199,11 +204,13 @@ export class AdminDashboardComponent implements OnInit {
     rejected: { label: 'Respinte', color: '#BE123C' },
   };
 
-  constructor(private api: ApiService, private toast: ToastService, settings: SiteSettings) {
+  constructor(private api: ApiService, private toast: ToastService, settings: SiteSettings, auth: AuthService) {
     this.siteName = settings.get('site.name', 'BizWeek');
+    this.hasDashboard = auth.can('admin.dashboard.view');
   }
 
   ngOnInit() {
+    if (!this.hasDashboard) { return; }
     this.api.get<any>('/admin/dashboard').subscribe({
       next: d => {
         this.d = d;

@@ -267,7 +267,11 @@ export class AdminShellComponent implements OnDestroy {
       this.sidebarCollapsed = localStorage.getItem(AdminShellComponent.SIDEBAR_KEY) === '1';
     }
     this.rebuildNav();
-    settings.changes$.subscribe(() => this.rebuildNav());
+    settings.changes$.subscribe(() => {
+      this.name = settings.get('site.name', 'BizWeek');
+      this.logo = settings.get('brand.logo_admin', '') || settings.get('brand.logo', '');
+      this.rebuildNav();
+    });
     this.auth.user$.subscribe(() => {
       this.rebuildNav();
       this.bootNotifications();

@@ -25,7 +25,8 @@ export class AuthService {
   get businessId(): string | null { return this.business$.value ? String(this.business$.value.id) : (this.isBrowser ? localStorage.getItem(BIZ) : null); }
   get user(): User | null { return this.user$.value; }
   /** Qualsiasi ruolo di piattaforma (anche ruoli personalizzati creati in Impostazioni > Ruoli e permessi). */
-  get isAdmin(): boolean { return (this.user?.platform_roles?.length ?? 0) > 0; }
+  get isAdmin(): boolean { return (this.user?.platform_roles || []).some(r => r !== 'customer'); }
+  get isCustomer(): boolean { return !this.isAdmin && (this.user?.platform_roles || []).includes('customer'); }
   /** Permesso granulare del backoffice (il super admin li ha tutti). */
   can(perm: string): boolean { return this.isSuperAdmin || !!this.user?.platform_permissions?.includes(perm); }
   get isSuperAdmin(): boolean {

@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { Router } from '@angular/router';
 import { COMMON, SHARED } from '../../shared/shared';
 import { ApiService, apiError } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -62,9 +63,21 @@ import { ChartComponent, COLORS } from './chart.component';
     .welcome-strip p { margin: 0; color: #475569; font-size: .9rem; }
   `],
   template: `
-  <ins-spinner *ngIf="!d && !error"></ins-spinner>
+  <ins-spinner *ngIf="!d && !ownerMode && !error"></ins-spinner>
   <div class="alert alert-danger" *ngIf="error">{{ error }}</div>
-  <ng-container *ngIf="d">
+  <ng-container *ngIf="ownerMode">
+    <div class="dash-head"><div><h1 class="page-title">Ciao {{ (auth.user$ | async)?.first_name }}</h1><div class="dash-meta">Configura il tuo piano e avvia la tua presenza su BizWeek.</div></div></div>
+    <div class="welcome-strip"><p>Scegli un piano per iniziare. Dopo la selezione completerai i dati minimi dell’attività e verrai portato al checkout.</p><span class="pct">Primo passo</span></div>
+    <div class="row g-3">
+      <div class="col-md-6 col-xl-3" *ngFor="let p of plans"><div class="dash-card"><div class="card-body d-flex flex-column">
+        <h2 class="section-title">{{ p.name }}</h2><p class="text-muted fs-7">{{ p.description }}</p>
+        <div class="h3 mb-3" *ngIf="price(p) !== null">{{ price(p) | euro }}<span class="fs-7 text-muted">/mese + IVA</span></div>
+        <ul class="list-unstyled fs-7 flex-grow-1"><li *ngFor="let f of (p.features || []).slice(0, 5)"><lucide-icon name="check" [size]="14" class="text-success"></lucide-icon> {{ f.name }}</li></ul>
+        <button class="btn btn-accent mt-2" (click)="choosePlan(p)">{{ p.code === 'FREE' ? 'Inizia gratis' : 'Scegli piano' }}</button>
+      </div></div></div>
+    </div>
+  </ng-container>
+  <ng-container *ngIf="d && !ownerMode">
     <div class="dash-head">
       <div>
         <h1 class="page-title">Ciao {{ (auth.user$ | async)?.first_name }}</h1>
@@ -139,8 +152,8 @@ import { ChartComponent, COLORS } from './chart.component';
   </ng-container>`,
 })
 export class AreaDashboardComponent implements OnInit {
-  d: any; error = ''; series: any; busy = false;
-  constructor(private api: ApiService, public auth: AuthService, private toast: ToastService) {}
+  d: any; error = ''; series: any; busy = false; ownerMode = false; plans: any[] = [];
+  constructor(private api: ApiService, public auth: AuthService, private toast: ToastService, private router: Router) {}
   get statusLabel() { return ({ draft: 'Bozza', pending_review: 'In revisione', published: 'Pubblicata', suspended: 'Sospesa', rejected: 'Da correggere' } as any)[this.d.business.status]; }
   get statusClass() { return ({ published: 'text-bg-success', pending_review: 'text-bg-warning', suspended: 'text-bg-danger', rejected: 'text-bg-danger' } as any)[this.d.business.status] || 'text-bg-secondary'; }
   checks: any[] = [];
@@ -150,7 +163,16 @@ export class AreaDashboardComponent implements OnInit {
   }
   lim(v: number) { return v === -1 ? 'illimitati' : v; }
   delta(k: string) { const c = this.d.stats.totals[k], p = this.d.stats.previous?.[k]; return p ? Math.round((c - p) / p * 100) : null; }
-  ngOnInit() { this.load(); }
+  ngOnInit() {
+    this.ownerMode = !(this.auth.user?.businesses?.length);
+    if (this.ownerMode) { this.api.get<any[]>('/subscription/plans').subscribe({ next: p => this.plans = p, error: e => this.error = apiError(e) }); return; }
+    this.load();
+  }
+  price(p: any): number | null {
+    const price = (p.prices || []).find((x: any) => x.interval === 'month');
+    return price ? Number(price.amount_cents || 0) / 100 : null;
+  }
+  choosePlan(p: any) { this.router.navigate(['/area/nuova-attivita'], { queryParams: { plan: p.code, interval: 'month' } }); }
   load() {
     this.api.get<any>('/business/dashboard').subscribe({
       next: d => {

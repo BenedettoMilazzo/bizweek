@@ -1013,6 +1013,18 @@ export class AdminBillingComponent implements OnInit {
       display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px;
       padding: .25rem .65rem; font-size: .75rem; font-weight: 650; background: #F1F5F9; color: #475569;
     }
+    .badge-role {
+      display: inline-flex; align-items: center; white-space: nowrap;
+      padding: .3rem .62rem; border-radius: 999px; border: 1px solid transparent;
+      font-size: .72rem; line-height: 1; font-weight: 750; letter-spacing: .01em;
+    }
+    .badge-role-admin { background: #EDE9FE; color: #6D28D9; border-color: #C4B5FD; }
+    .badge-role-editor { background: #DBEAFE; color: #1D4ED8; border-color: #93C5FD; }
+    .badge-role-user { background: #D1FAE5; color: #047857; border-color: #6EE7B7; }
+    .badge-role-customer { background: #FCE7F3; color: #BE185D; border-color: #F9A8D4; }
+    .badge-role-moderator { background: #FEF3C7; color: #B45309; border-color: #FCD34D; }
+    .badge-role-staff { background: #E0F2FE; color: #0369A1; border-color: #7DD3FC; }
+    .badge-role-other { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
   `],
   template: `
   <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
@@ -1192,15 +1204,19 @@ export class AdminUsersComponent implements OnInit {
     const list = Array.isArray(roles) ? roles : [];
     if (!list.length) { return '—'; }
     const labels: Record<string, string> = {
-      admin: 'Admin', superadmin: 'Super Admin', moderator: 'Moderatore', staff: 'Staff',
+      admin: 'Admin', superadmin: 'Super Admin', super_admin: 'Super Admin', moderator: 'Moderatore', staff: 'Staff',
       editor: 'Editor', user: 'Utente', customer: 'Cliente',
     };
     const esc = (v: string) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     return list.map((r: any) => {
       const name = String(r?.name || r || '').toLowerCase();
       const label = esc(r?.label || labels[name] || (name ? name.charAt(0).toUpperCase() + name.slice(1) : '—'));
-      const tone = (name === 'admin' || name === 'superadmin') ? 'admin'
-        : (name === 'moderator' || name === 'staff' || name === 'editor' || name === 'user') ? 'staff'
+      const tone = (name === 'admin' || name === 'superadmin' || name === 'super_admin') ? 'admin'
+        : (name === 'editor') ? 'editor'
+        : (name === 'user') ? 'user'
+        : (name === 'customer') ? 'customer'
+        : (name === 'moderator') ? 'moderator'
+        : (name === 'staff') ? 'staff'
         : 'other';
       return `<span class="badge-role badge-role-${tone}">${label}</span>`;
     }).join(' ');

@@ -1,6 +1,6 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { adminGuard, authGuard, businessGuard } from './core/guards';
+import { adminGuard, authGuard, businessGuard, customerGuard } from './core/guards';
 
 const pub = () => import('./pages/public/catalog.component');
 const auth = () => import('./pages/public/auth-pages.component');
@@ -15,19 +15,30 @@ const routes: Routes = [
     children: [
       { path: 'sicurezza', loadComponent: () => import('./pages/area/security.component').then(m => m.AreaSecurityComponent), title: 'Sicurezza account | BizWeek' },
       { path: 'nuova-attivita', loadComponent: () => import('./pages/area/new-business.component').then(m => m.NewBusinessComponent), title: 'Nuova attivita\' | BizWeek' },
-      { path: '', canActivate: [businessGuard], children: [
-        { path: '', loadComponent: () => import('./pages/area/dashboard.component').then(m => m.AreaDashboardComponent), title: 'Dashboard | BizWeek' },
-        { path: 'scheda', loadComponent: () => import('./pages/area/profile.component').then(m => m.AreaProfileComponent), title: 'Scheda | BizWeek' },
-        { path: 'contatti-orari', loadComponent: () => import('./pages/area/contacts.component').then(m => m.AreaContactsComponent), title: 'Contatti e orari | BizWeek' },
-        { path: 'sedi', loadComponent: () => import('./pages/area/locations.component').then(m => m.AreaLocationsComponent), title: 'Sedi | BizWeek' },
-        { path: 'catalogo', loadComponent: () => import('./pages/area/catalog.component').then(m => m.AreaCatalogComponent), title: 'Servizi e prodotti | BizWeek' },
-        { path: 'media', loadComponent: () => import('./pages/area/media.component').then(m => m.AreaMediaComponent), title: 'Foto e video | BizWeek' },
-        { path: 'recensioni', loadComponent: () => import('./pages/area/reviews.component').then(m => m.AreaReviewsComponent), title: 'Recensioni | BizWeek' },
-        { path: 'statistiche', loadComponent: () => import('./pages/area/stats.component').then(m => m.StatsComponent), title: 'Statistiche | BizWeek' },
-        { path: 'team', loadComponent: () => import('./pages/area/team.component').then(m => m.AreaTeamComponent), title: 'Team | BizWeek' },
-        { path: 'abbonamento', loadComponent: () => import('./pages/area/subscription.component').then(m => m.AreaSubscriptionComponent), title: 'Abbonamento | BizWeek' },
-        { path: 'sito', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
-        { path: 'sito/:tab', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
+      { path: 'cliente', canActivate: [customerGuard], children: [
+        { path: '', pathMatch: 'full', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'dashboard' }, title: 'Dashboard cliente | BizWeek' },
+        { path: 'schede-seguite', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'followed' }, title: 'Schede attività seguite | BizWeek' },
+        { path: 'ordini', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'orders' }, title: 'Ordini | BizWeek' },
+        { path: 'messaggi', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'messages' }, title: 'Messaggi | BizWeek' },
+        { path: 'coupon', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'coupons' }, title: 'Coupon | BizWeek' },
+      ] },
+      { path: 'statistiche-utente', loadComponent: () => import('./pages/area/owner-area.component').then(m => m.OwnerAreaComponent), data: { section: 'stats' }, title: 'Statistiche utente | BizWeek' },
+      { path: 'analytics-utente', loadComponent: () => import('./pages/area/owner-area.component').then(m => m.OwnerAreaComponent), data: { section: 'analytics' }, title: 'Analytics utente | BizWeek' },
+      { path: '', children: [
+        { path: '', pathMatch: 'full', loadComponent: () => import('./pages/area/dashboard.component').then(m => m.AreaDashboardComponent), title: 'Dashboard | BizWeek' },
+        { path: '', canActivate: [businessGuard], children: [
+          { path: 'scheda', loadComponent: () => import('./pages/area/profile.component').then(m => m.AreaProfileComponent), title: 'Scheda | BizWeek' },
+          { path: 'contatti-orari', loadComponent: () => import('./pages/area/contacts.component').then(m => m.AreaContactsComponent), title: 'Contatti e orari | BizWeek' },
+          { path: 'sedi', loadComponent: () => import('./pages/area/locations.component').then(m => m.AreaLocationsComponent), title: 'Sedi | BizWeek' },
+          { path: 'catalogo', loadComponent: () => import('./pages/area/catalog.component').then(m => m.AreaCatalogComponent), title: 'Servizi e prodotti | BizWeek' },
+          { path: 'media', loadComponent: () => import('./pages/area/media.component').then(m => m.AreaMediaComponent), title: 'Foto e video | BizWeek' },
+          { path: 'recensioni', loadComponent: () => import('./pages/area/reviews.component').then(m => m.AreaReviewsComponent), title: 'Recensioni | BizWeek' },
+          { path: 'statistiche', loadComponent: () => import('./pages/area/stats.component').then(m => m.StatsComponent), title: 'Statistiche | BizWeek' },
+          { path: 'team', loadComponent: () => import('./pages/area/team.component').then(m => m.AreaTeamComponent), title: 'Team | BizWeek' },
+          { path: 'abbonamento', loadComponent: () => import('./pages/area/subscription.component').then(m => m.AreaSubscriptionComponent), title: 'Abbonamento | BizWeek' },
+          { path: 'sito', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
+          { path: 'sito/:tab', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
+        ] },
       ] },
     ],
   },

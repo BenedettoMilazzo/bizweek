@@ -240,7 +240,11 @@ const AUTH_STYLES = `
 export class LoginComponent {
   email = ''; password = ''; error = ''; busy = false; challenge = ''; code = ''; recovery = false; showPw = false; remember = true;
   constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute, private captcha: RecaptchaService, public settings: SiteSettings, seo: SeoService) { seo.set({ title: 'Accedi', path: '/accedi', noindex: true }); }
-  private go() { const r = this.route.snapshot.queryParamMap.get('r'); this.router.navigateByUrl(r || (this.auth.isAdmin && !this.auth.user?.businesses?.length ? '/admin' : '/area')); }
+  private go() {
+    const r = this.route.snapshot.queryParamMap.get('r');
+    const fallback = this.auth.isAdmin && !this.auth.user?.businesses?.length ? '/admin' : (this.auth.isCustomer ? '/area/cliente' : '/area');
+    this.router.navigateByUrl(r || fallback);
+  }
   async submit() {
     this.busy = true; this.error = '';
     let headers: Record<string, string> = {};

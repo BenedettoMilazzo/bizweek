@@ -19,6 +19,15 @@ export const businessGuard: CanActivateFn = (_r, state) => {
   }));
 };
 
+export const customerGuard: CanActivateFn = (_r, state) => {
+  const auth = inject(AuthService); const router = inject(Router);
+  if (!auth.isBrowser) { return true; }
+  return auth.ensure().pipe(map(u => {
+    if (!u) { return router.createUrlTree(['/accedi'], { queryParams: { r: state.url } }); }
+    return auth.isCustomer ? true : router.createUrlTree(['/area']);
+  }));
+};
+
 export const adminGuard: CanActivateFn = (_r, state) => {
   const auth = inject(AuthService); const router = inject(Router);
   if (!auth.isBrowser) { return true; }

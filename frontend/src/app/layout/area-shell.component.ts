@@ -21,11 +21,32 @@ import { ApiService } from '../core/api.service';
   <div class="d-flex">
     <aside class="side p-3" [class.open]="menu">
       <a routerLink="/" class="brand text-decoration-none d-block mb-3">insegna<span>.</span></a>
-      <select class="form-select form-select-sm mb-2" *ngIf="(auth.user$ | async)?.businesses?.length" [value]="auth.businessId" (change)="switch($any($event.target).value)" aria-label="Attivita'">
+      <select class="form-select form-select-sm mb-2" *ngIf="!auth.isCustomer && (auth.user$ | async)?.businesses?.length" [value]="auth.businessId" (change)="switch($any($event.target).value)" aria-label="Attivita'">
         <option *ngFor="let b of (auth.user$ | async)?.businesses" [value]="b.id">{{ b.name }}</option>
       </select>
-      <div class="mb-2" *ngIf="plan"><span class="badge badge-plan" [ngClass]="plan">{{ plan }}</span> <a routerLink="/area/abbonamento" class="fs-7 text-white-50 ms-1">Cambia piano</a></div>
+      <div class="mb-2" *ngIf="!auth.isCustomer && plan"><span class="badge badge-plan" [ngClass]="plan">{{ plan }}</span> <a routerLink="/area/abbonamento" class="fs-7 text-white-50 ms-1">Cambia piano</a></div>
       <nav class="nav flex-column" (click)="menu=false">
+        <ng-container *ngIf="auth.isCustomer; else nonCustomerNav">
+          <a class="nav-link" routerLink="/area/cliente" [routerLinkActiveOptions]="{exact:true}" routerLinkActive="active"><lucide-icon name="layout-dashboard" [size]="18"></lucide-icon>Dashboard</a>
+          <div class="grp">Le mie attività</div>
+          <a class="nav-link" routerLink="/area/cliente/schede-seguite" routerLinkActive="active"><lucide-icon name="heart-handshake" [size]="18"></lucide-icon>Schede attività seguite</a>
+          <a class="nav-link" routerLink="/area/cliente/ordini" routerLinkActive="active"><lucide-icon name="package" [size]="18"></lucide-icon>Ordini</a>
+          <a class="nav-link" routerLink="/area/cliente/messaggi" routerLinkActive="active"><lucide-icon name="message-circle" [size]="18"></lucide-icon>Messaggi</a>
+          <a class="nav-link" routerLink="/area/cliente/coupon" routerLinkActive="active"><lucide-icon name="tag" [size]="18"></lucide-icon>Coupon</a>
+          <div class="grp">Account</div>
+          <a class="nav-link" routerLink="/area/sicurezza" routerLinkActive="active"><lucide-icon name="key-round" [size]="18"></lucide-icon>Sicurezza</a>
+        </ng-container>
+        <ng-template #nonCustomerNav>
+          <ng-container *ngIf="isOnboardingUser; else businessNav">
+            <a class="nav-link" routerLink="/area" [routerLinkActiveOptions]="{exact:true}" routerLinkActive="active"><lucide-icon name="layout-dashboard" [size]="18"></lucide-icon>Dashboard</a>
+            <a class="nav-link" routerLink="/area/statistiche-utente" routerLinkActive="active"><lucide-icon name="chart-line" [size]="18"></lucide-icon>Statistiche</a>
+            <a class="nav-link" routerLink="/area/analytics-utente" routerLinkActive="active"><lucide-icon name="activity" [size]="18"></lucide-icon>Analytics</a>
+            <a class="nav-link" routerLink="/area/nuova-attivita" routerLinkActive="active"><lucide-icon name="store" [size]="18"></lucide-icon>Scegli piano e attività</a>
+            <div class="grp">Account</div>
+            <a class="nav-link" routerLink="/area/sicurezza" routerLinkActive="active"><lucide-icon name="key-round" [size]="18"></lucide-icon>Sicurezza</a>
+          </ng-container>
+        </ng-template>
+        <ng-template #businessNav>
         <a class="nav-link" routerLink="/area" [routerLinkActiveOptions]="{exact:true}" routerLinkActive="active"><lucide-icon name="layout-dashboard" [size]="18"></lucide-icon>Dashboard</a>
         <div class="grp">Scheda</div>
         <a class="nav-link" routerLink="/area/scheda" routerLinkActive="active"><lucide-icon name="store" [size]="18"></lucide-icon>Dati attivita'</a>
@@ -43,6 +64,7 @@ import { ApiService } from '../core/api.service';
         <a class="nav-link" routerLink="/area/sicurezza" routerLinkActive="active"><lucide-icon name="key-round" [size]="18"></lucide-icon>Sicurezza</a>
         <a class="nav-link" routerLink="/area/nuova-attivita" routerLinkActive="active"><lucide-icon name="plus" [size]="18"></lucide-icon>Nuova attivita'</a>
         <a class="nav-link" *ngIf="auth.isAdmin" routerLink="/admin"><lucide-icon name="shield" [size]="18"></lucide-icon>Backoffice</a>
+        </ng-template>
         <a class="nav-link cursor-pointer" (click)="logout()"><lucide-icon name="log-out" [size]="18"></lucide-icon>Esci</a>
       </nav>
     </aside>
@@ -54,6 +76,7 @@ import { ApiService } from '../core/api.service';
 })
 export class AreaShellComponent implements OnInit {
   menu = false; plan = '';
+  get isOnboardingUser(): boolean { return !this.auth.isCustomer && (!(this.auth.user?.businesses?.length) || !this.plan); }
   constructor(public auth: AuthService, private api: ApiService, private router: Router) {}
   ngOnInit() { this.auth.business$.subscribe(b => { if (b && this.auth.isBrowser) { this.api.get<any>('/subscription/current').subscribe({ next: s => this.plan = s.plan.code, error: () => this.plan = '' }); } }); }
   switch(id: string) {
