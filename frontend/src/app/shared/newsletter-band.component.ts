@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { COMMON } from './shared';
 import { ApiService, apiError } from '../core/api.service';
 import { SiteSettings } from '../core/site-settings.service';
+import { RecaptchaService } from '../core/recaptcha.service';
 
 /** Form newsletter pubblico (Mailchimp / GetResponse via API). */
 @Component({
@@ -125,7 +126,7 @@ export class NewsletterBandComponent implements OnInit {
   error = '';
   done = '';
 
-  constructor(private api: ApiService, private settings: SiteSettings) {}
+  constructor(private api: ApiService, private settings: SiteSettings, private captcha: RecaptchaService) {}
 
   ngOnInit() {
     this.refresh();
@@ -143,13 +144,15 @@ export class NewsletterBandComponent implements OnInit {
     this.privacyUrl = s.legalLink('privacy');
   }
 
-  submit() {
+  async submit() {
     if (!this.consent || !this.email) { return; }
     this.busy = true; this.error = '';
+    let headers: Record<string, string> = {};
+    try { headers = await this.captcha.headers('newsletter'); } catch (e: any) { this.error = e.message; this.busy = false; return; }
     this.api.post<{ message: string }>('/public/newsletter/subscribe', {
       email: this.email.trim(),
       consent: true,
-    }).subscribe({
+    }, headers).subscribe({
       next: r => {
         this.done = r?.message || this.settings.get('newsletter.success_message', 'Grazie! Controlla la casella email.') || 'Grazie!';
         this.busy = false;

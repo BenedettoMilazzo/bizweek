@@ -171,7 +171,7 @@ final class SettingsRegistry
                 'google.oauth_client_secret' => ['type' => 'secret', 'label' => 'OAuth: Client Secret', 'rules' => 'nullable|string|max:100', 'default' => null, 'help' => 'Opzionale per il flusso ID token (GIS). Utile se in futuro si usa lo scambio codice server-side.'],
                 'google.youtube_api_key' => ['type' => 'string', 'label' => 'Chiave YouTube Data API', 'rules' => ['nullable', 'regex:/^[A-Za-z0-9_\-]{20,60}$/'], 'default' => null],
                 'google.tag_manager_server_key' => ['type' => 'secret', 'label' => 'Tag Manager: chiave server (opzionale)', 'rules' => 'nullable|string|max:200', 'default' => null],
-                'recaptcha.enabled' => ['type' => 'bool', 'label' => 'reCAPTCHA v3 su registrazione, accesso, recensioni e segnalazioni', 'rules' => 'boolean', 'default' => false, 'public' => true],
+                'recaptcha.enabled' => ['type' => 'bool', 'label' => 'reCAPTCHA v3 su login, registrazione, contatti, messaggi, prenotazioni, recensioni, segnalazioni, newsletter e recupero password', 'rules' => 'boolean', 'default' => false, 'public' => true],
                 'recaptcha.site_key' => ['type' => 'string', 'label' => 'reCAPTCHA: chiave del sito', 'rules' => ['nullable', 'string', 'max:100', 'required_if_accepted:recaptcha.enabled'], 'default' => null, 'public' => true],
                 'recaptcha.secret_key' => ['type' => 'secret', 'label' => 'reCAPTCHA: chiave segreta', 'rules' => 'nullable|string|max:100', 'default' => null],
                 'recaptcha.min_score' => ['type' => 'number', 'label' => 'reCAPTCHA: punteggio minimo (0.1 - 0.9)', 'rules' => 'required|numeric|between:0.1,0.9', 'default' => 0.5],

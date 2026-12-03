@@ -28,7 +28,7 @@ Route::prefix('v1')->group(function () {
             Route::post('register', [AuthController::class, 'register'])->middleware('recaptcha:register');
             Route::post('login', [AuthController::class, 'login'])->middleware('recaptcha:login');
             Route::post('two-factor', [AuthController::class, 'twoFactor']);
-            Route::post('forgot-password', [AuthController::class, 'forgot']);
+            Route::post('forgot-password', [AuthController::class, 'forgot'])->middleware('recaptcha:forgot');
             Route::post('reset-password', [AuthController::class, 'reset']);
         });
         Route::get('email/verify/{id}/{hash}', [AuthController::class, 'verify'])->name('verification.verify');
@@ -69,7 +69,7 @@ Route::prefix('v1')->group(function () {
         Route::post('businesses/{slug}/events', [Dir::class, 'event'])->middleware('throttle:120,1');
         Route::post('businesses/{slug}/messages', [Dir::class, 'submitMessage'])->middleware(['throttle:8,60', 'recaptcha:contact']);
         Route::get('businesses/{slug}/booking-availability', [Dir::class, 'bookingAvailability']);
-        Route::post('businesses/{slug}/bookings', [Dir::class, 'submitBooking'])->middleware('throttle:8,60');
+        Route::post('businesses/{slug}/bookings', [Dir::class, 'submitBooking'])->middleware(['throttle:8,60', 'recaptcha:booking']);
         Route::post('reports', [Dir::class, 'report'])->middleware(['throttle:10,60', 'recaptcha:report']);
         Route::get('locations/regions', [Dir::class, 'regions']);
         Route::get('locations/regions/{slug}/provinces', [Dir::class, 'provinces']);
@@ -78,7 +78,7 @@ Route::prefix('v1')->group(function () {
         Route::get('landing/{categorySlug}/{locationSlug}', [Dir::class, 'landing']);
         Route::get('pages/{slug}', [Dir::class, 'page']);
         Route::get('banners', [Dir::class, 'banners']);
-        Route::post('newsletter/subscribe', [NewsletterController::class, 'subscribe'])->middleware('throttle:8,60');
+        Route::post('newsletter/subscribe', [NewsletterController::class, 'subscribe'])->middleware(['throttle:8,60', 'recaptcha:newsletter']);
         Route::post('contact', [\App\Http\Controllers\Api\V1\Public\ContactController::class, 'submit'])
             ->middleware(['throttle:8,60', 'recaptcha:contact']);
     });

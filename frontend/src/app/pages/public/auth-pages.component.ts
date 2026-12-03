@@ -393,8 +393,16 @@ export class RegisterComponent {
 })
 export class ForgotComponent {
   email = ''; done = ''; error = ''; busy = false;
-  constructor(private api: ApiService, seo: SeoService) { seo.set({ title: 'Recupera password', noindex: true }); }
-  submit() { this.busy = true; this.api.post<any>('/auth/forgot-password', { email: this.email }).subscribe({ next: r => this.done = r.message, error: e => { this.error = apiError(e); this.busy = false; } }); }
+  constructor(private api: ApiService, private captcha: RecaptchaService, seo: SeoService) { seo.set({ title: 'Recupera password', noindex: true }); }
+  async submit() {
+    this.busy = true; this.error = '';
+    let headers: Record<string, string> = {};
+    try { headers = await this.captcha.headers('forgot'); } catch (e: any) { this.error = e.message; this.busy = false; return; }
+    this.api.post<any>('/auth/forgot-password', { email: this.email }, headers).subscribe({
+      next: r => this.done = r.message,
+      error: e => { this.error = apiError(e); this.busy = false; },
+    });
+  }
 }
 
 @Component({

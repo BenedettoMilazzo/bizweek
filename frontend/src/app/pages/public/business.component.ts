@@ -725,9 +725,11 @@ export class BusinessComponent implements OnInit {
     } catch { return iso; }
   }
 
-  sendBooking() {
+  async sendBooking() {
     if (!this.b?.slug || !this.bkForm.starts_at) { return; }
     this.bkSending = true;
+    let headers: Record<string, string> = {};
+    try { headers = await this.captcha.headers('booking'); } catch (e: any) { this.toast.error(e.message); this.bkSending = false; return; }
     const body: any = {
       customer_name: this.bkForm.customer_name,
       customer_email: this.bkForm.customer_email,
@@ -741,7 +743,7 @@ export class BusinessComponent implements OnInit {
     } else if (this.bkForm.party_size) {
       body.party_size = +this.bkForm.party_size;
     }
-    this.api.post<any>('/public/businesses/' + this.b.slug + '/bookings', body).subscribe({
+    this.api.post<any>('/public/businesses/' + this.b.slug + '/bookings', body, headers).subscribe({
       next: r => {
         this.bkSending = false;
         this.bkDone = r?.message || this.b.bookings?.confirm_message || 'Prenotazione inviata.';
