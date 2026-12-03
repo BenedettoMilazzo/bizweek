@@ -50,13 +50,17 @@ class TenancyTest extends TestCase
     public function test_team_invitation_limit_and_accept(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
-        $owner = $this->makeUser();
+        $owner = $this->makeUser([], 'user');
+        $admin = $this->makeUser([], 'admin');
         $b = $this->makeBusiness($owner);
-        // FREE: team.members.max = 1 (solo il titolare)
-        $this->asMember($owner, $b)->postJson('/api/v1/businesses/'.$b->id.'/invitations', ['email' => 'qa-inv@insegna.test', 'role' => 'business_editor'])
+        // il livello user non gestisce il team (neanche elencare i membri)
+        $this->asMember($owner, $b)->getJson('/api/v1/businesses/'.$b->id.'/members')->assertStatus(403);
+        $this->asMember($owner, $b)->postJson('/api/v1/businesses/'.$b->id.'/invitations', ['email' => 'qa-inv@insegna.test', 'role' => 'business_editor'])->assertStatus(403);
+        // FREE: team.members.max = 1 (solo il titolare); lo staff di piattaforma invita per conto
+        $this->asMember($admin, $b)->postJson('/api/v1/businesses/'.$b->id.'/invitations', ['email' => 'qa-inv@insegna.test', 'role' => 'business_editor'])
             ->assertStatus(402)->assertJsonPath('error.code', 'PLAN_LIMIT_REACHED');
         $this->setPlan($b, 'BUSINESS');
-        $this->asMember($owner, $b)->postJson('/api/v1/businesses/'.$b->id.'/invitations', ['email' => 'qa-inv@insegna.test', 'role' => 'business_editor'])->assertCreated();
+        $this->asMember($admin, $b)->postJson('/api/v1/businesses/'.$b->id.'/invitations', ['email' => 'qa-inv@insegna.test', 'role' => 'business_editor'])->assertCreated();
         $token = null;
         \Illuminate\Support\Facades\Notification::assertSentOnDemand(\App\Notifications\BusinessInvitationNotification::class, function ($n) use (&$token) {
             $token = (fn () => $this->token)->call($n);

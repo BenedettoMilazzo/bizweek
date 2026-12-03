@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+﻿import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
@@ -30,7 +30,7 @@ export interface Crumb {
     </ol>
   </nav>`,
   styles: [`
-    :host { display: block; }
+    :host { display: block; margin-bottom: 1rem; }
     .ins-bc__list {
       display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .1rem;
       list-style: none; margin: 0; padding: 0;

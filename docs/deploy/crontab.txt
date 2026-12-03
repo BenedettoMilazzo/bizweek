@@ -1,2 +1,2 @@
 # Insegna - scheduler Laravel (manutenzione abbonamenti ogni 15 min, pulizia token e job falliti)
-* * * * * cd /var/www/insegna/backend && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /var/www/bizweek_/backend && php artisan schedule:run >> /dev/null 2>&1

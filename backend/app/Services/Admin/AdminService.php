@@ -29,6 +29,7 @@ use App\Services\Business\BusinessReadModel;
 use App\Services\Business\BusinessService;
 use App\Services\Business\ReviewService;
 use Carbon\CarbonPeriod;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -390,6 +391,10 @@ class AdminService
     {
         $u = User::findOrFail($id);
         $editingSelf = $u->id === $by->id;
+        // un editor non puo' modificare gli account di livello admin (email/password => presa dell'account)
+        if (! $editingSelf && $u->isAdminLevel() && ! $by->isAdminLevel()) {
+            throw new ApiException('FORBIDDEN', 'Solo un admin puo\' modificare un account admin', 403);
+        }
         if ($editingSelf) {
             if (array_key_exists('status', $data) && ($data['status'] ?? null) !== 'active' && ($data['status'] ?? null) !== $u->status) {
                 throw ApiException::conflict('SELF_CHANGE', 'Non puoi sospendere o disattivare il tuo account');
@@ -402,7 +407,7 @@ class AdminService
                 throw new ApiException('FORBIDDEN', 'Serve il permesso "Ruoli e permessi" per assegnare ruoli di piattaforma', 403);
             }
             $roles = $this->normalizePlatformRoles($data['platform_roles']);
-            if ((in_array('admin', $roles, true) || $u->hasPlatformRole('admin')) && ! $by->hasPlatformRole('admin')) {
+            if ((in_array('admin', $roles, true) || $u->isAdminLevel()) && ! $by->isAdminLevel()) {
                 throw new ApiException('FORBIDDEN', 'Solo un admin gestisce il ruolo admin', 403);
             }
             $ids = Role::where('scope', 'platform')->whereIn('name', $roles)->pluck('id');
@@ -439,7 +444,7 @@ class AdminService
         if ($roles && ! $by->hasPlatformPermission('admin.roles.manage')) {
             throw new ApiException('FORBIDDEN', 'Serve il permesso "Ruoli e permessi" per assegnare ruoli di piattaforma', 403);
         }
-        if (in_array('admin', $roles, true) && ! $by->hasPlatformRole('admin')) {
+        if (in_array('admin', $roles, true) && ! $by->isAdminLevel()) {
             throw new ApiException('FORBIDDEN', 'Solo un admin assegna il ruolo admin', 403);
         }
         $password = ! empty($data['password']) ? $data['password'] : \Illuminate\Support\Str::random(40);
@@ -475,8 +480,8 @@ class AdminService
         if ($u->id === $by->id) {
             throw ApiException::conflict('SELF_CHANGE', 'Non puoi eliminare il tuo account da qui');
         }
-        if ($u->hasPlatformRole('admin')) {
-            if (! $by->hasPlatformRole('admin')) {
+        if ($u->isAdminLevel()) {
+            if (! $by->isAdminLevel()) {
                 throw new ApiException('FORBIDDEN', 'Solo un admin puo\' eliminare un admin', 403);
             }
             $others = \Illuminate\Support\Facades\DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->join('users', 'users.id', '=', 'user_roles.user_id')
@@ -563,6 +568,12 @@ class AdminService
             }
             foreach ($items as $it) {
                 $f = Feature::where('code', $it['feature'])->firstOrFail();
+                if (! empty($it['name'])) {
+                    $name = trim((string) $it['name']);
+                    if ($name !== '' && $name !== $f->name) {
+                        $f->update(['name' => mb_substr($name, 0, 150)]);
+                    }
+                }
                 PlanFeature::query()->upsert([[
                     'plan_id' => $plan->id, 'feature_id' => $f->id,
                     'value_bool' => $f->type === 'boolean' ? (int) (bool) $it['value'] : null,
@@ -574,6 +585,70 @@ class AdminService
         $this->entitlements->forget();
         $this->audit->log('admin.plan.features', $plan, [], ['items' => $items]);
         return $plan->fresh(['prices', 'planFeatures.feature']);
+    }
+
+    /**
+     * Crea una funzionalita' nel catalogo (usata dal form Aggiungi nel piano).
+     *
+     * @param  array{name:string,type:string,code?:string,group_name?:string,description?:string|null,options?:array|null,sort_order?:int}  $data
+     */
+    public function createFeature(array $data): Feature
+    {
+        $name = trim((string) $data['name']);
+        $type = (string) $data['type'];
+        $group = trim((string) ($data['group_name'] ?? 'custom')) ?: 'custom';
+        $code = trim((string) ($data['code'] ?? ''));
+        if ($code === '') {
+            $code = $this->makeFeatureCode($name, $group);
+        }
+        if (Feature::where('code', $code)->exists()) {
+            throw new \App\Exceptions\ApiException('VALIDATION_ERROR', 'Codice funzionalita\' gia\' in uso', 422, [
+                'fields' => ['code' => ['Scegli un codice diverso']],
+            ]);
+        }
+        $options = null;
+        if ($type === 'enum') {
+            $raw = $data['options'] ?? [];
+            if (is_string($raw)) {
+                $raw = preg_split('/\s*,\s*/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            }
+            $options = array_values(array_filter(array_map('strval', (array) $raw)));
+            if (! $options) {
+                throw new \App\Exceptions\ApiException('VALIDATION_ERROR', 'Per il tipo enum indica almeno un\'opzione', 422, [
+                    'fields' => ['options' => ['Obbligatorio']],
+                ]);
+            }
+        }
+        $sort = isset($data['sort_order']) ? (int) $data['sort_order'] : ((int) Feature::max('sort_order') + 1);
+        $f = Feature::create([
+            'code' => $code,
+            'name' => mb_substr($name, 0, 150),
+            'type' => $type,
+            'group_name' => mb_substr($group, 0, 64),
+            'description' => isset($data['description']) ? mb_substr((string) $data['description'], 0, 255) : null,
+            'options' => $options,
+            'sort_order' => $sort,
+        ]);
+        $this->entitlements->forget();
+        $this->audit->log('admin.feature.created', $f, [], ['code' => $f->code, 'type' => $f->type]);
+
+        return $f->fresh();
+    }
+
+    private function makeFeatureCode(string $name, string $group): string
+    {
+        $slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '_', $name) ?? '', '_'));
+        $slug = $slug !== '' ? $slug : 'feature';
+        $prefix = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '_', $group) ?? '', '_')) ?: 'custom';
+        $base = mb_substr($prefix.'.'.$slug, 0, 60);
+        $code = $base;
+        $i = 2;
+        while (Feature::where('code', $code)->exists()) {
+            $code = mb_substr($base, 0, 58).'_'.$i;
+            $i++;
+        }
+
+        return $code;
     }
 
     // ---------------- abbonamenti e pagamenti
@@ -598,13 +673,17 @@ class AdminService
     }
 
     /** Assegnazione manuale di un piano (omaggio/accordo commerciale): nessun addebito. */
-    public function assignPlan(int $businessId, string $planCode, ?string $until, User $by, string $gateway = 'manual', string $status = 'active'): Subscription
+    public function assignPlan(int $businessId, string $planCode, ?string $until, User $by, string $gateway = 'manual', string $status = 'active', string $interval = 'month', ?string $activatedAt = null): Subscription
     {
         $b = Business::findOrFail($businessId);
         $plan = SubscriptionPlan::where('code', $planCode)->firstOrFail();
         $gateway = $this->normalizeSubscriptionGateway($gateway);
         $status = in_array($status, ['active', 'trialing', 'past_due', 'incomplete'], true) ? $status : 'active';
-        return DB::transaction(function () use ($b, $plan, $until, $by, $gateway, $status) {
+        $interval = in_array($interval, ['month', 'year'], true) ? $interval : 'month';
+        $start = $activatedAt ? Carbon::parse($activatedAt)->startOfDay() : now();
+        $until = $this->resolvePeriodEnd($until, $start, $interval);
+        $price = PlanPrice::where('plan_id', $plan->id)->where('billing_interval', $interval)->where('is_active', 1)->first();
+        return DB::transaction(function () use ($b, $plan, $until, $by, $gateway, $status, $start, $price, $interval) {
             $cur = $this->entitlements->currentSubscription($b);
             if ($cur && $cur->gateway === app(PaymentGateway::class)->name() && $cur->gateway_subscription_id) {
                 throw ApiException::conflict('GATEWAY_SUBSCRIPTION', 'L\'attivita\' ha un abbonamento a pagamento attivo: gestiscilo dal gateway');
@@ -613,39 +692,68 @@ class AdminService
             $s = Subscription::create([
                 'business_id' => $b->id,
                 'plan_id' => $plan->id,
+                'plan_price_id' => $price?->id,
                 'status' => $status,
                 'gateway' => $gateway,
-                'current_period_start' => now(),
+                'current_period_start' => $start,
                 'current_period_end' => $until,
                 'cancel_at_period_end' => (bool) $until,
             ]);
             $this->entitlements->forget($b->id);
             $b->touch();
-            $this->audit->log('admin.subscription.assigned', $s, [], ['plan' => $plan->code, 'until' => $until, 'gateway' => $gateway], $b->id);
-            return $s->load(['plan:id,code,name', 'business:id,name,slug']);
+            $this->audit->log('admin.subscription.assigned', $s, [], ['plan' => $plan->code, 'until' => $until, 'gateway' => $gateway, 'interval' => $interval], $b->id);
+            return $s->load(['plan:id,code,name', 'price:id,billing_interval,amount_cents', 'business:id,name,slug']);
         });
     }
 
     /** Aggiorna piano/stato/scadenza di un abbonamento esistente (cambio piano = nuova riga). */
     public function updateSubscription(int $subscriptionId, array $data, User $by): Subscription
     {
-        $s = Subscription::withoutGlobalScopes()->with('plan')->findOrFail($subscriptionId);
+        $s = Subscription::withoutGlobalScopes()->with(['plan', 'price'])->findOrFail($subscriptionId);
         $planCode = strtoupper((string) ($data['plan_code'] ?? $s->plan?->code ?? ''));
         $gateway = $this->normalizeSubscriptionGateway($data['payment_method'] ?? $data['gateway'] ?? $s->gateway ?? 'manual');
+        $interval = in_array($data['interval'] ?? null, ['month', 'year'], true)
+            ? $data['interval']
+            : ($s->price?->billing_interval ?: 'month');
+        $activatedAt = $data['activated_at'] ?? null;
+        $start = $activatedAt
+            ? Carbon::parse($activatedAt)->startOfDay()
+            : ($s->current_period_start ?: now());
         $until = $data['until'] ?? null;
         if ($until === '') { $until = null; }
+        if ($until === null && ! empty($data['interval'])) {
+            $until = $this->resolvePeriodEnd(null, $start, $interval);
+        } elseif ($until !== null) {
+            $until = Carbon::parse($until)->toDateString();
+        }
         $status = (string) ($data['status'] ?? $s->status);
         $cancelAtEnd = array_key_exists('cancel_at_period_end', $data) ? (bool) $data['cancel_at_period_end'] : (bool) $s->cancel_at_period_end;
 
         if ($planCode && $planCode !== ($s->plan?->code ?? '')) {
-            return $this->assignPlan((int) $s->business_id, $planCode, $until, $by, $gateway, in_array($status, ['canceled', 'expired'], true) ? 'active' : $status);
+            return $this->assignPlan(
+                (int) $s->business_id,
+                $planCode,
+                $until,
+                $by,
+                $gateway,
+                in_array($status, ['canceled', 'expired'], true) ? 'active' : $status,
+                $interval,
+                $activatedAt
+            );
         }
 
-        return DB::transaction(function () use ($s, $status, $until, $cancelAtEnd, $gateway, $by) {
+        return DB::transaction(function () use ($s, $status, $until, $cancelAtEnd, $gateway, $by, $interval, $start, $data) {
+            $price = PlanPrice::where('plan_id', $s->plan_id)->where('billing_interval', $interval)->where('is_active', 1)->first();
             $payload = [
                 'gateway' => $gateway,
                 'cancel_at_period_end' => $cancelAtEnd,
             ];
+            if ($price) {
+                $payload['plan_price_id'] = $price->id;
+            }
+            if (! empty($data['activated_at']) || ! empty($data['interval'])) {
+                $payload['current_period_start'] = $start;
+            }
             if (in_array($status, ['active', 'trialing', 'past_due', 'canceled', 'expired', 'incomplete'], true)) {
                 $payload['status'] = $status;
                 if (in_array($status, ['canceled', 'expired'], true)) {
@@ -662,9 +770,21 @@ class AdminService
             }
             $s->update($payload);
             $this->entitlements->forget($s->business_id);
-            $this->audit->log('admin.subscription.updated', $s, [], ['status' => $s->status, 'gateway' => $s->gateway], $s->business_id);
-            return $s->fresh(['plan:id,code,name', 'business:id,name,slug']);
+            $this->audit->log('admin.subscription.updated', $s, [], ['status' => $s->status, 'gateway' => $s->gateway, 'interval' => $interval], $s->business_id);
+            return $s->fresh(['plan:id,code,name', 'price:id,billing_interval,amount_cents', 'business:id,name,slug']);
         });
+    }
+
+    /** Calcola current_period_end da attivazione + periodicità, oppure usa until se già valorizzato. */
+    private function resolvePeriodEnd(?string $until, $start, string $interval): ?string
+    {
+        if ($until !== null && $until !== '') {
+            return Carbon::parse($until)->toDateString();
+        }
+        $from = $start instanceof Carbon ? $start->copy() : Carbon::parse($start);
+        return $interval === 'year'
+            ? $from->addYear()->toDateString()
+            : $from->addMonth()->toDateString();
     }
 
     public function setCancelAtPeriodEnd(int $subscriptionId, bool $flag, User $by): Subscription

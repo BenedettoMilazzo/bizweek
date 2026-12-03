@@ -21,18 +21,32 @@ import { ConfirmService } from '../../core/confirm.service';
     .plan-tabs .nav-link.active {
       background: linear-gradient(135deg, #6366F1, #4F46E5); color: #fff;
     }
-    .feat-row {
-      display: flex; gap: .75rem; align-items: flex-start;
-      padding: .65rem 0; border-bottom: 1px solid #F1F5F9;
+    .feat-table { display: flex; flex-direction: column; gap: .55rem; }
+    .feat-head, .feat-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 2.5rem;
+      gap: .55rem; align-items: center;
     }
-    .feat-row:last-child { border-bottom: 0; }
-    .feat-meta { flex: 1; min-width: 0; }
-    .feat-ctrl { width: 168px; flex: 0 0 168px; }
-    .feature-picker { display: flex; justify-content: flex-end; gap: .6rem; margin-bottom: .8rem; }
-    .feature-picker select { max-width: 360px; }
-    .group-title {
-      font-size: .7rem; text-transform: uppercase; letter-spacing: .06em;
-      color: #64748B; font-weight: 700; margin: .85rem 0 .35rem;
+    .feat-head {
+      font-size: .68rem; text-transform: uppercase; letter-spacing: .06em;
+      color: #64748B; font-weight: 800; padding: 0 .15rem;
+    }
+    .feat-row {
+      background: #fff; border: 1px solid #E2E8F0; border-radius: .85rem;
+      padding: .55rem .65rem;
+    }
+    .feat-row .code {
+      display: block; font-size: .68rem; color: #94A3B8; font-family: ui-monospace, monospace;
+      margin-top: .2rem;
+    }
+    .feature-picker { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .85rem; align-items: center; }
+    .feature-picker select { flex: 1; min-width: 220px; }
+    .new-feat-box {
+      border: 1px dashed #C7D2FE; background: #EEF2FF; border-radius: .9rem;
+      padding: .85rem .9rem; margin-bottom: .9rem;
+    }
+    .new-feat-box h4 {
+      font-size: .78rem; font-weight: 800; margin: 0 0 .65rem; color: #3730A3;
+      display: flex; align-items: center; gap: .4rem;
     }
     .euro-hint { font-size: .75rem; color: #64748B; }
     .settings-block {
@@ -126,16 +140,18 @@ import { ConfirmService } from '../../core/confirm.service';
           </div>
           <div class="settings-block mb-0">
             <h3>Funzionalita'</h3>
-            <ng-container *ngFor="let g of buildGroups(viewPlan)">
-              <div class="group-title">{{ groupLabel(g.key) }}</div>
-              <div class="feat-row" *ngFor="let pf of g.items">
-                <div class="feat-meta">
-                  <div class="fw-semibold fs-7">{{ pf.feature.name }}</div>
-                  <div class="fs-8 text-muted font-monospace">{{ pf.feature.code }}</div>
+            <div class="feat-table" *ngIf="(viewPlan.plan_features || []).length; else viewNoFeat">
+              <div class="feat-head"><span>Nome</span><span>Numero</span><span></span></div>
+              <div class="feat-row" *ngFor="let pf of viewPlan.plan_features">
+                <div>
+                  <div class="fw-semibold fs-7">{{ pf.feature?.name }}</div>
+                  <span class="code">{{ pf.feature?.code }}</span>
                 </div>
-                <div class="feat-ctrl text-end fw-semibold fs-7">{{ featureDisplay(pf) }}</div>
+                <div class="fw-semibold fs-7">{{ featureDisplay(pf) }}</div>
+                <span></span>
               </div>
-            </ng-container>
+            </div>
+            <ng-template #viewNoFeat><div class="text-muted fs-7">Nessuna funzionalita'</div></ng-template>
           </div>
         </div>
         <div class="modal-footer">
@@ -236,43 +252,112 @@ import { ConfirmService } from '../../core/confirm.service';
           <ng-container *ngIf="tab==='features'">
             <div class="settings-block mb-0">
               <h3>Limiti e funzionalita' del piano</h3>
-              <p class="fs-7 text-muted mb-2">Aggiungi solo le funzionalita' incluse in questo piano e rimuovi quelle che non vuoi offrire.</p>
+              <p class="fs-7 text-muted mb-2">Ogni riga: nome editabile, valore numerico e elimina. Per i limiti <code>0</code> = illimitato, un numero &gt; 0 = tetto massimo; per le flag 0 = no, 1 = si.</p>
               <div class="feature-picker">
                 <select class="form-select form-select-sm" [ngModel]="''" (ngModelChange)="addFeature($event)">
-                  <option value="">Aggiungi funzionalita'...</option>
+                  <option value="">Dal catalogo...</option>
                   <option *ngFor="let f of availableFeatures()" [value]="f.code">{{ f.name }} ({{ f.code }})</option>
                 </select>
+                <button type="button" class="btn btn-sm btn-primary" (click)="openNewFeature()" [disabled]="!!newFeat">
+                  <lucide-icon name="plus" [size]="14"></lucide-icon> Nuova funzionalita'
+                </button>
               </div>
-              <ng-container *ngFor="let g of form._groups">
-                <div class="group-title">{{ groupLabel(g.key) }}</div>
-                <div class="feat-row" *ngFor="let pf of g.items">
-                  <div class="feat-meta">
-                    <div class="fw-semibold fs-7">{{ pf.feature.name }}</div>
-                    <div class="fs-8 text-muted">{{ featHelp(pf.feature) }}</div>
-                    <div class="fs-8 text-muted font-monospace">{{ pf.feature.code }}</div>
+
+              <div class="new-feat-box" *ngIf="newFeat">
+                <h4><lucide-icon name="sparkles" [size]="14"></lucide-icon> Crea e aggiungi al piano</h4>
+                <div class="row g-2">
+                  <div class="col-md-6">
+                    <label class="form-label fs-8 mb-0">Nome *</label>
+                    <div class="ins-input-icon">
+                      <span class="ico"><lucide-icon name="tag" [size]="14"></lucide-icon></span>
+                      <input class="form-control form-control-sm" [(ngModel)]="newFeat.name" (ngModelChange)="onNewFeatName()" maxlength="150" placeholder="es. Foto in galleria" [class.is-invalid]="!!newFeatErr['name']">
+                    </div>
+                    <div class="invalid-feedback d-block" *ngIf="newFeatErr['name']">{{ newFeatErr['name'] }}</div>
                   </div>
-                  <div class="feat-ctrl">
-                    <ng-container *ngIf="pf.feature.type === 'boolean'">
-                      <div class="form-check form-switch mb-0">
-                        <input type="checkbox" class="form-check-input" [(ngModel)]="pf.value_bool">
-                        <label class="form-check-label fs-7">Inclusa</label>
-                      </div>
-                    </ng-container>
-                    <ng-container *ngIf="pf.feature.type === 'limit'">
-                      <div class="form-check form-switch mb-1">
-                        <input type="checkbox" class="form-check-input" [ngModel]="pf.value_int === -1" (ngModelChange)="setUnlimited(pf, $event)" [id]="'unl-'+pf.feature.code">
-                        <label class="form-check-label fs-8" [attr.for]="'unl-'+pf.feature.code">Illimitato</label>
-                      </div>
-                      <input *ngIf="pf.value_int !== -1" type="number" min="0" class="form-control form-control-sm" [(ngModel)]="pf.value_int" placeholder="Quantita'">
-                      <div *ngIf="pf.value_int === -1" class="fs-8 text-success fw-semibold">∞ Illimitato</div>
-                    </ng-container>
-                    <ng-container *ngIf="pf.feature.type !== 'boolean' && pf.feature.type !== 'limit'">
-                      <input class="form-control form-control-sm" [(ngModel)]="pf.value_string" [placeholder]="pf.feature.type === 'enum' ? 'es. basic' : 'Valore'">
-                    </ng-container>
+                  <div class="col-md-6">
+                    <label class="form-label fs-8 mb-0">Codice</label>
+                    <div class="ins-input-icon">
+                      <span class="ico"><lucide-icon name="hash" [size]="14"></lucide-icon></span>
+                      <input class="form-control form-control-sm font-monospace" [(ngModel)]="newFeat.code" (ngModelChange)="newFeat.codeTouched = true" maxlength="64" placeholder="custom.foto_galleria" [class.is-invalid]="!!newFeatErr['code']">
+                    </div>
+                    <div class="form-text fs-8">Lascia vuoto per generarlo dal nome. Solo a-z, 0-9, _ e .</div>
+                    <div class="invalid-feedback d-block" *ngIf="newFeatErr['code']">{{ newFeatErr['code'] }}</div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeFeature(pf)" title="Rimuovi funzionalita'" aria-label="Rimuovi funzionalita'"><lucide-icon name="trash-2" [size]="14"></lucide-icon></button>
+                  <div class="col-md-4">
+                    <label class="form-label fs-8 mb-0">Tipo *</label>
+                    <select class="form-select form-select-sm" [(ngModel)]="newFeat.type">
+                      <option value="limit">Limite (numero)</option>
+                      <option value="boolean">Flag (0/1)</option>
+                      <option value="enum">Enum (testo)</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label fs-8 mb-0">Gruppo</label>
+                    <select class="form-select form-select-sm" [(ngModel)]="newFeat.group_name" (ngModelChange)="onNewFeatName()">
+                      <option *ngFor="let g of featureGroups" [value]="g">{{ groupLabel(g) }}</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4" *ngIf="newFeat.type !== 'enum'">
+                    <label class="form-label fs-8 mb-0">Valore iniziale</label>
+                    <input type="number" class="form-control form-control-sm" [(ngModel)]="newFeat.value" step="1" [placeholder]="newFeat.type === 'limit' ? '0 = illimitato' : '0 o 1'">
+                  </div>
+                  <div class="col-md-4" *ngIf="newFeat.type === 'enum'">
+                    <label class="form-label fs-8 mb-0">Opzioni (separate da virgola) *</label>
+                    <input class="form-control form-control-sm" [(ngModel)]="newFeat.optionsText" placeholder="none, basic, advanced" [class.is-invalid]="!!newFeatErr['options']">
+                    <div class="invalid-feedback d-block" *ngIf="newFeatErr['options']">{{ newFeatErr['options'] }}</div>
+                  </div>
+                  <div class="col-12" *ngIf="newFeat.type === 'enum'">
+                    <label class="form-label fs-8 mb-0">Valore iniziale</label>
+                    <input class="form-control form-control-sm" [(ngModel)]="newFeat.valueString" placeholder="prima opzione">
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label fs-8 mb-0">Descrizione (opzionale)</label>
+                    <input class="form-control form-control-sm" [(ngModel)]="newFeat.description" maxlength="255" placeholder="Breve aiuto per l'admin">
+                  </div>
                 </div>
-              </ng-container>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                  <button type="button" class="btn btn-sm btn-primary" (click)="createAndAddFeature()" [disabled]="newFeatBusy">
+                    <lucide-icon name="plus" [size]="14"></lucide-icon> {{ newFeatBusy ? 'Creazione…' : 'Crea e aggiungi' }}
+                  </button>
+                  <button type="button" class="btn btn-sm btn-light" (click)="newFeat = null" [disabled]="newFeatBusy">Annulla</button>
+                  <span class="fs-8 align-self-center text-danger" *ngIf="newFeatError">{{ newFeatError }}</span>
+                </div>
+              </div>
+
+              <div class="feat-table" *ngIf="form.plan_features?.length; else noFeat">
+                <div class="feat-head">
+                  <span>Nome</span>
+                  <span>Numero</span>
+                  <span></span>
+                </div>
+                <div class="feat-row" *ngFor="let pf of form.plan_features">
+                  <div>
+                    <div class="ins-input-icon">
+                      <span class="ico"><lucide-icon name="tag" [size]="14"></lucide-icon></span>
+                      <input class="form-control form-control-sm" [(ngModel)]="pf.feature.name" maxlength="150" placeholder="Nome funzionalita'">
+                    </div>
+                    <span class="code">{{ pf.feature.code }} · {{ pf.feature.type }}</span>
+                  </div>
+                  <div>
+                    <ng-container *ngIf="pf.feature.type === 'enum'; else numCell">
+                      <input class="form-control form-control-sm" [(ngModel)]="pf.value_string" [placeholder]="(pf.feature.options || []).join(' / ') || 'valore'">
+                    </ng-container>
+                    <ng-template #numCell>
+                      <div class="ins-input-icon">
+                        <span class="ico"><lucide-icon name="hash" [size]="14"></lucide-icon></span>
+                        <input type="number" class="form-control form-control-sm" [(ngModel)]="pf._num" (ngModelChange)="onFeatureNumber(pf)" step="1">
+                      </div>
+                    </ng-template>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeFeature(pf)" title="Elimina" aria-label="Elimina funzionalita'">
+                    <lucide-icon name="trash-2" [size]="14"></lucide-icon>
+                  </button>
+                </div>
+              </div>
+              <ng-template #noFeat>
+                <div class="text-muted fs-7 py-2">Nessuna funzionalita' nel piano. Aggiungine una dal menu sopra.</div>
+              </ng-template>
             </div>
           </ng-container>
         </div>
@@ -299,10 +384,19 @@ export class AdminPlansComponent implements OnInit {
   err: Record<string, string> = {};
   allFeatures: any[] = [];
   dtCols: any[] = [];
+  newFeat: {
+    name: string; code: string; type: 'limit' | 'boolean' | 'enum';
+    group_name: string; description: string; value: number;
+    optionsText: string; valueString: string; codeTouched: boolean;
+  } | null = null;
+  newFeatBusy = false;
+  newFeatError = '';
+  newFeatErr: Record<string, string> = {};
+  readonly featureGroups = ['listing', 'media', 'reviews', 'stats', 'visibility', 'builder', 'seo', 'team', 'custom'];
 
   private readonly groupLabels: Record<string, string> = {
-    listing: 'Scheda attivita\'', media: 'Media', reviews: 'Recensioni', stats: 'Statistiche',
-    visibility: 'Visibilita\'', builder: 'Sito web', seo: 'SEO', team: 'Team',
+    listing: 'Scheda attivita', media: 'Media', reviews: 'Recensioni', stats: 'Statistiche',
+    visibility: 'Visibilita', builder: 'Sito web', seo: 'SEO', team: 'Team', custom: 'Custom',
   };
   private readonly featFallback: Record<string, string> = {
     'listing.full_profile': 'Abilita descrizione lunga, orari e dettagli avanzati.',
@@ -450,13 +544,22 @@ export class AdminPlansComponent implements OnInit {
 
   featureDisplay(pf: any): string {
     if (pf.feature?.type === 'boolean') { return pf.value_bool ? 'Si' : 'No'; }
-    if (pf.feature?.type === 'limit') { return pf.value_int === -1 ? 'Illimitato' : String(pf.value_int ?? 0); }
+    if (pf.feature?.type === 'limit') {
+      const n = pf.value_int != null ? +pf.value_int : null;
+      return (n === 0 || n === -1) ? 'Illimitato' : String(n ?? 0);
+    }
     return pf.value_string || '—';
   }
 
   setUnlimited(pf: any, on: boolean) {
-    if (on) { pf._prev_int = pf.value_int >= 0 ? pf.value_int : 1; pf.value_int = -1; }
-    else { pf.value_int = pf._prev_int != null ? pf._prev_int : 1; }
+    if (on) {
+      pf._prev_int = (pf.value_int > 0) ? pf.value_int : 1;
+      pf.value_int = 0;
+      pf._num = 0;
+    } else {
+      pf.value_int = pf._prev_int != null ? pf._prev_int : 1;
+      pf._num = pf.value_int;
+    }
   }
 
   openView(p: any) { this.viewPlan = p; }
@@ -482,7 +585,6 @@ export class AdminPlansComponent implements OnInit {
         { billing_interval: 'year', amount_cents: 0, gateway_price_id: '', _euro: '0,00' },
       ],
       plan_features: features,
-      _groups: this.groupsFromFeatures(features),
     };
   }
 
@@ -511,7 +613,6 @@ export class AdminPlansComponent implements OnInit {
         { ...year, billing_interval: 'year', _euro: this.formatEuroEdit(year.amount_cents) },
       ],
       plan_features: features,
-      _groups: this.groupsFromFeatures(features),
     };
   }
 
@@ -520,12 +621,25 @@ export class AdminPlansComponent implements OnInit {
     for (const pf of p?.plan_features || []) {
       if (pf.feature?.code) { existing.set(pf.feature.code, pf); }
     }
-    return Array.from(existing.values()).map((cur: any) => ({
+    return Array.from(existing.values()).map((cur: any) => this.normalizeFeatureRow(cur));
+  }
+
+  private normalizeFeatureRow(cur: any): any {
+    const type = cur.feature?.type;
+    const value_bool = !!cur.value_bool;
+    const value_int = cur.value_int != null ? +cur.value_int : (type === 'limit' ? 0 : null);
+    const value_string = cur.value_string || '';
+    let _num = 0;
+    if (type === 'boolean') { _num = value_bool ? 1 : 0; }
+    else if (type === 'limit') { _num = value_int ?? 0; }
+    return {
       ...cur,
-      value_bool: !!cur.value_bool,
-      value_int: cur.value_int != null ? +cur.value_int : (cur.feature?.type === 'limit' ? 0 : null),
-      value_string: cur.value_string || '',
-    }));
+      feature: { ...(cur.feature || {}), name: cur.feature?.name || '' },
+      value_bool,
+      value_int,
+      value_string,
+      _num,
+    };
   }
 
   private groupsFromFeatures(list: any[]): { key: string; items: any[] }[] {
@@ -543,23 +657,121 @@ export class AdminPlansComponent implements OnInit {
     return this.allFeatures.filter(f => !selected.has(f.code));
   }
 
-  addFeature(code: string) {
+  addFeature(code: string, initial?: { value?: number; valueString?: string }) {
     if (!this.form || !code) { return; }
     const f = this.allFeatures.find(x => x.code === code);
     if (!f || this.form.plan_features.some((pf: any) => pf.feature?.code === code)) { return; }
-    this.form.plan_features.push({
-      feature: f,
-      value_bool: false,
-      value_int: f.type === 'limit' ? 0 : null,
-      value_string: f.type === 'enum' ? (f.options?.[0] || '') : '',
-    });
-    this.form._groups = this.groupsFromFeatures(this.form.plan_features);
+    const value_bool = f.type === 'boolean' ? ((initial?.value ?? 0) > 0) : false;
+    const value_int = f.type === 'limit' ? (initial?.value != null ? +initial.value : 0) : null;
+    const value_string = f.type === 'enum'
+      ? (initial?.valueString || f.options?.[0] || '')
+      : '';
+    this.form.plan_features = [
+      ...this.form.plan_features,
+      this.normalizeFeatureRow({ feature: { ...f }, value_bool, value_int, value_string }),
+    ];
   }
 
   removeFeature(pf: any) {
     if (!this.form) { return; }
     this.form.plan_features = this.form.plan_features.filter((x: any) => x !== pf);
-    this.form._groups = this.groupsFromFeatures(this.form.plan_features);
+  }
+
+  openNewFeature() {
+    this.newFeatError = '';
+    this.newFeatErr = {};
+    this.newFeat = {
+      name: '',
+      code: '',
+      type: 'limit',
+      group_name: 'custom',
+      description: '',
+      value: 0,
+      optionsText: '',
+      valueString: '',
+      codeTouched: false,
+    };
+  }
+
+  onNewFeatName() {
+    if (!this.newFeat || this.newFeat.codeTouched) { return; }
+    this.newFeat.code = this.suggestFeatureCode(this.newFeat.name, this.newFeat.group_name);
+  }
+
+  private suggestFeatureCode(name: string, group: string): string {
+    const slug = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'feature';
+    const prefix = String(group || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'custom';
+    let base = (prefix + '.' + slug).slice(0, 60);
+    let code = base;
+    let i = 2;
+    const used = new Set(this.allFeatures.map(f => f.code));
+    while (used.has(code)) {
+      code = base.slice(0, 58) + '_' + i;
+      i++;
+    }
+    return code;
+  }
+
+  createAndAddFeature() {
+    if (!this.newFeat || !this.form) { return; }
+    this.newFeatErr = {};
+    this.newFeatError = '';
+    const name = String(this.newFeat.name || '').trim();
+    if (!name) {
+      this.newFeatErr = { name: 'Obbligatorio' };
+      return;
+    }
+    let code = String(this.newFeat.code || '').trim().toLowerCase();
+    if (code && !/^[a-z][a-z0-9_.]*$/.test(code)) {
+      this.newFeatErr = { code: 'Usa solo a-z, 0-9, underscore e punto' };
+      return;
+    }
+    const body: any = {
+      name,
+      type: this.newFeat.type,
+      group_name: this.newFeat.group_name || 'custom',
+      description: this.newFeat.description || null,
+    };
+    if (code) { body.code = code; }
+    if (this.newFeat.type === 'enum') {
+      const opts = String(this.newFeat.optionsText || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (!opts.length) {
+        this.newFeatErr = { options: 'Indica almeno un\'opzione' };
+        return;
+      }
+      body.options = opts;
+    }
+    this.newFeatBusy = true;
+    this.api.post<any>('/admin/features', body).subscribe({
+      next: f => {
+        this.newFeatBusy = false;
+        this.allFeatures = [...this.allFeatures, f].sort((a, b) => (+a.sort_order || 0) - (+b.sort_order || 0));
+        const initialValue = this.newFeat!.type === 'enum'
+          ? { valueString: this.newFeat!.valueString || (body.options?.[0] || '') }
+          : { value: +this.newFeat!.value || 0 };
+        this.addFeature(f.code, initialValue);
+        this.newFeat = null;
+        this.toast.ok('Funzionalita\' creata e aggiunta al piano');
+      },
+      error: e => {
+        this.newFeatBusy = false;
+        this.newFeatErr = fieldErrors(e);
+        this.newFeatError = apiError(e);
+        this.toast.error(this.newFeatError);
+      },
+    });
+  }
+
+  onFeatureNumber(pf: any) {
+    const n = pf._num === '' || pf._num == null ? 0 : +pf._num;
+    pf._num = n;
+    if (pf.feature?.type === 'boolean') {
+      pf.value_bool = n > 0;
+      pf.value_int = null;
+    } else if (pf.feature?.type === 'limit') {
+      pf.value_int = n;
+      pf.value_bool = false;
+    }
   }
 
   private pricesPayload(form: any) {
@@ -571,12 +783,16 @@ export class AdminPlansComponent implements OnInit {
   }
 
   private featuresPayload(form: any) {
-    return (form.plan_features || []).map((pf: any) => ({
-      feature: pf.feature.code,
-      value: pf.feature.type === 'boolean' ? !!pf.value_bool
-        : pf.feature.type === 'limit' ? +pf.value_int
-          : pf.value_string,
-    }));
+    return (form.plan_features || []).map((pf: any) => {
+      this.onFeatureNumber(pf);
+      return {
+        feature: pf.feature.code,
+        name: String(pf.feature?.name || '').trim() || undefined,
+        value: pf.feature.type === 'boolean' ? !!pf.value_bool
+          : pf.feature.type === 'limit' ? +pf.value_int
+            : pf.value_string,
+      };
+    });
   }
 
   save() {

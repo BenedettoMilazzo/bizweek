@@ -1,4 +1,4 @@
-import { Inject, Injectable, PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
+﻿import { Inject, Injectable, PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { BehaviorSubject, catchError, firstValueFrom, of, timeout } from 'rxjs';
 import { ApiService } from './api.service';

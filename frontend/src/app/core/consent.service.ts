@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@angular/core';
+﻿import { Inject, Injectable } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { BehaviorSubject } from 'rxjs';
 import { SiteSettings } from './site-settings.service';

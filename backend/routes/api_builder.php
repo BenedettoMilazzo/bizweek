@@ -31,7 +31,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::get('websites/{id}/versions', [W::class, 'versions']);
     Route::get('websites/{id}/versions/{versionId}', [W::class, 'version']);
 
-    Route::middleware('perm:business.website.edit')->group(function () {
+    Route::middleware(['perm:business.website.edit', 'feature:builder.enabled'])->group(function () {
         Route::post('websites', [W::class, 'store']);
         Route::put('websites/{id}', [W::class, 'update']);
         Route::put('websites/{id}/theme', [W::class, 'updateTheme']);
@@ -44,19 +44,22 @@ Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
         Route::post('websites/{id}/pages/{pageId}/duplicate', [W::class, 'duplicatePage']);
         Route::post('websites/{id}/pages/{pageId}/history/{revision}/restore', [W::class, 'restoreRevision']);
         Route::post('websites/{id}/preview', [W::class, 'preview']);
+        Route::put('websites/{id}/ftp', [W::class, 'saveFtp']);
+        Route::post('websites/{id}/ftp-test', [W::class, 'testFtp']);
         Route::get('websites/{id}/form-submissions', [W::class, 'submissions']);
         Route::put('websites/{id}/form-submissions/{submissionId}', [W::class, 'updateSubmission']);
         Route::get('websites/{id}/redirects', [W::class, 'redirects']);
         Route::post('websites/{id}/redirects', [W::class, 'storeRedirect']);
         Route::delete('websites/{id}/redirects/{redirectId}', [W::class, 'destroyRedirect']);
     });
-    Route::middleware('perm:business.website.publish')->group(function () {
+    Route::middleware(['perm:business.website.publish', 'feature:builder.enabled'])->group(function () {
         Route::post('websites/{id}/publish', [W::class, 'publish']);
+        Route::post('websites/{id}/publish-ftp', [W::class, 'publishFtp']);
         Route::post('websites/{id}/unpublish', [W::class, 'unpublish']);
         Route::post('websites/{id}/versions/{versionId}/restore', [W::class, 'restoreVersion']);
         Route::delete('websites/{id}', [W::class, 'destroy']);
     });
-    Route::middleware('perm:business.domains.manage')->group(function () {
+    Route::middleware(['perm:business.domains.manage', 'feature:builder.enabled'])->group(function () {
         Route::get('websites/{id}/domains', [W::class, 'domains']);
         Route::post('websites/{id}/domains', [W::class, 'storeDomain']);
         Route::get('websites/{id}/domains/{domainId}', [W::class, 'showDomain']);

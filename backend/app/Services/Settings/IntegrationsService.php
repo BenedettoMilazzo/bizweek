@@ -149,7 +149,15 @@ class IntegrationsService
         $name = config('app.name');
         switch ($channel) {
             case 'mail':
-                Mail::raw("Email di prova inviata dal backoffice di {$name}. La configurazione funziona.", fn ($m) => $m->to($admin->email)->subject("[{$name}] Email di prova"));
+                try {
+                    Mail::raw("Email di prova inviata dal backoffice di {$name}. La configurazione funziona.", fn ($m) => $m->to($admin->email)->subject("[{$name}] Email di prova"));
+                } catch (\Throwable $e) {
+                    throw new ApiException(
+                        'INTEGRATION_FAILED',
+                        'Invio email di prova non riuscito: '.$e->getMessage(),
+                        422
+                    );
+                }
                 return 'Email di prova inviata a '.$admin->email.' (metodo: '.config('mail.default').')';
             case 'telegram':
                 $this->telegram("Messaggio di prova dal backoffice di {$name}.");

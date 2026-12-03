@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+﻿import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { COMMON } from '../../shared/shared';
@@ -150,7 +150,7 @@ type SidebarItem = { key: string; label: string; icon: string };
       <div class="col-lg-6">
         <div class="fw-semibold mb-2">Open Graph / Facebook</div>
         <div class="preview-shell preview-og">
-          <div class="cover" [style.background-image]="ogImage ? 'url(' + ogImage + ')' : null"></div>
+          <div class="cover" [style.background-image]="ogPreviewImage ? 'url(' + ogPreviewImage + ')' : null"></div>
           <div class="body">
             <div class="domain">{{ previewDomain }}</div>
             <div class="t">{{ ogTitle }}</div>
@@ -161,7 +161,7 @@ type SidebarItem = { key: string; label: string; icon: string };
       <div class="col-lg-6">
         <div class="fw-semibold mb-2">Twitter / X Card</div>
         <div class="preview-shell preview-tw">
-          <div class="cover" [style.background-image]="ogImage ? 'url(' + ogImage + ')' : null"></div>
+          <div class="cover" [style.background-image]="twPreviewImage ? 'url(' + twPreviewImage + ')' : null"></div>
           <div class="body">
             <div class="fw-semibold">{{ twTitle }}</div>
             <div class="fs-7 text-muted">{{ twDesc }}</div>
@@ -182,14 +182,42 @@ type SidebarItem = { key: string; label: string; icon: string };
           <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
         </div>
       </ng-container>
-      <ng-container *ngIf="hasAny(seoOgKeys)">
+      <ng-container *ngIf="hasAny(seoOgKeys) || fieldMap['seo.og_image']">
         <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Open Graph</div></div>
+        <div class="col-md-6 col-xl-4" *ngIf="fieldMap['seo.og_image'] as f">
+          <div class="logo-tile">
+            <div class="fw-semibold fs-7">{{ f.label }}</div>
+            <div class="stage">
+              <img *ngIf="f.url" [src]="f.url" [alt]="f.label">
+              <span *ngIf="!f.url" class="fs-8 text-muted">Nessuna immagine</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <label class="btn btn-sm btn-outline-primary mb-0"><lucide-icon name="upload" [size]="14"></lucide-icon> Carica<input type="file" hidden accept=".png,.jpg,.jpeg,.webp" (change)="onUpload(f, $event)"></label>
+              <button *ngIf="f.url" class="btn btn-sm btn-link text-danger" type="button" (click)="removeFile.emit(f)">Rimuovi</button>
+            </div>
+            <div class="form-text fs-8" *ngIf="f.help">{{ f.help }}</div>
+          </div>
+        </div>
         <div class="col-md-6" *ngFor="let k of seoOgKeys">
           <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
         </div>
       </ng-container>
-      <ng-container *ngIf="hasAny(seoTwKeys)">
+      <ng-container *ngIf="hasAny(seoTwKeys) || fieldMap['seo.twitter_image']">
         <div class="col-12 mt-2"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Twitter Card</div></div>
+        <div class="col-md-6 col-xl-4" *ngIf="fieldMap['seo.twitter_image'] as f">
+          <div class="logo-tile">
+            <div class="fw-semibold fs-7">{{ f.label }}</div>
+            <div class="stage">
+              <img *ngIf="f.url" [src]="f.url" [alt]="f.label">
+              <span *ngIf="!f.url" class="fs-8 text-muted">Nessuna immagine (usa Open Graph)</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <label class="btn btn-sm btn-outline-primary mb-0"><lucide-icon name="upload" [size]="14"></lucide-icon> Carica<input type="file" hidden accept=".png,.jpg,.jpeg,.webp" (change)="onUpload(f, $event)"></label>
+              <button *ngIf="f.url" class="btn btn-sm btn-link text-danger" type="button" (click)="removeFile.emit(f)">Rimuovi</button>
+            </div>
+            <div class="form-text fs-8" *ngIf="f.help">{{ f.help }}</div>
+          </div>
+        </div>
         <div class="col-md-6" *ngFor="let k of seoTwKeys">
           <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
         </div>
@@ -537,9 +565,10 @@ export class SettingsStudiosComponent implements OnChanges {
     { key: 'impostazioni', label: 'Impostazioni', icon: 'settings' },
   ];
 
-  seoBaseKeys = ['seo.home_title', 'seo.default_title_suffix', 'seo.default_description', 'seo.keywords', 'seo.indexing_enabled', 'seo.sitemap_enabled', 'seo.robots_extra', 'seo.canonical_base', 'seo.google_site_verification', 'seo.bing_site_verification'];
+  seoBaseKeys = ['seo.home_title', 'seo.default_title_suffix', 'seo.admin_title_suffix', 'seo.default_description', 'seo.keywords', 'seo.indexing_enabled', 'seo.sitemap_enabled', 'seo.robots_extra', 'seo.canonical_base', 'seo.google_site_verification', 'seo.bing_site_verification'];
   seoOgKeys = ['seo.og_title', 'seo.og_description', 'seo.og_type', 'seo.og_locale'];
   seoTwKeys = ['seo.twitter_card', 'seo.twitter_site', 'seo.twitter_creator', 'seo.twitter_title', 'seo.twitter_description'];
+  seoImageKeys = ['seo.og_image', 'seo.twitter_image'];
   seoSchemaKeys = ['seo.schema_org_type', 'seo.schema_org_extra'];
 
   googleMapsKeys = ['google.maps_provider', 'google.maps_api_key', 'google.maps_libraries', 'google.maps_map_id', 'google.places_api_key'];
@@ -575,7 +604,15 @@ export class SettingsStudiosComponent implements OnChanges {
   }
 
   get ogImage(): string | null {
-    return this.ogImageUrl || this.fieldMap['brand.og_image']?.url || null;
+    return this.ogPreviewImage;
+  }
+
+  get ogPreviewImage(): string | null {
+    return this.fieldMap['seo.og_image']?.url || this.ogImageUrl || this.fieldMap['brand.og_image']?.url || null;
+  }
+
+  get twPreviewImage(): string | null {
+    return this.fieldMap['seo.twitter_image']?.url || this.ogPreviewImage;
   }
 
   get previewDomain(): string {

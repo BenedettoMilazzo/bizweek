@@ -33,11 +33,17 @@ class ConfigurationSeeder extends Seeder
         'business.publication.manage' => ['profile', 'Pubblicare o ritirare la scheda'],
         'business.billing.manage' => ['billing', 'Gestire abbonamento e fatturazione'],
         'business.members.manage' => ['team', 'Gestire gli utenti collegati'],
+        'business.messages.manage' => ['engagement', 'Gestire i messaggi ricevuti'],
+        'business.orders.manage' => ['engagement', 'Gestire gli ordini ricevuti'],
+        'business.bookings.manage' => ['engagement', 'Gestire le prenotazioni'],
+        'business.coupons.manage' => ['engagement', 'Gestire coupon e promozioni'],
+        'business.updates.publish' => ['engagement', 'Pubblicare aggiornamenti per i follower'],
     ];
 
     public const EDITOR_PERMISSIONS = [
         'business.profile.update', 'business.contacts.update', 'business.locations.manage', 'business.media.manage',
         'business.catalog.manage', 'business.reviews.reply', 'business.stats.view', 'business.website.edit',
+        'business.messages.manage', 'business.orders.manage', 'business.bookings.manage',
     ];
 
     public const PLATFORM_PERMISSIONS = [
@@ -73,11 +79,14 @@ class ConfigurationSeeder extends Seeder
             'business_owner' => array_keys(self::BUSINESS_PERMISSIONS),
             'business_editor' => self::EDITOR_PERMISSIONS,
             'super_admin' => array_keys(self::PLATFORM_PERMISSIONS),
-            'admin' => array_values(array_diff(array_keys(self::PLATFORM_PERMISSIONS), ['admin.settings.manage', 'admin.roles.manage', 'admin.plans.manage'])),
+            // livello "admin": gestisce ogni voce della sidebar (tutti i permessi, come il legacy super_admin)
+            'admin' => array_keys(self::PLATFORM_PERMISSIONS),
         ];
         foreach ($sync as $role => $names) {
             Role::find($roles[$role])->permissions()->sync(array_map(fn ($n) => $perm[$n], $names));
         }
+        // ruoli editor / user / customer (creati se mancanti; i permessi dell'editor si impostano solo alla creazione)
+        \App\Services\Access\RoleCatalog::apply(false);
     }
 
     private function plans(): void

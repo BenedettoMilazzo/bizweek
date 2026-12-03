@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -39,6 +39,7 @@ const COLOR_KEYS: [string, string][] = [['primary', 'Primario'], ['secondary', '
         <a class="btn btn-primary" [routerLink]="['/builder', site.id, homeId]"><lucide-icon name="layout-template" [size]="16"></lucide-icon> Apri editor</a>
         <button class="btn btn-outline-secondary" (click)="preview()"><lucide-icon name="eye" [size]="16"></lucide-icon> Anteprima</button>
         <button class="btn btn-accent" (click)="publish()" [disabled]="busy"><lucide-icon name="send" [size]="16"></lucide-icon> Pubblica</button>
+        <button class="btn btn-outline-primary" (click)="publishFtp()" [disabled]="busy || !ftpReady" title="Carica le pagine HTML sul tuo hosting via FTP"><lucide-icon name="cloud-upload" [size]="16"></lucide-icon> Pubblica su hosting</button>
         <button class="btn btn-outline-danger" *ngIf="site.status === 'published'" (click)="unpublish()" [disabled]="busy">Ritira</button>
       </div>
     </div>
@@ -64,7 +65,7 @@ const COLOR_KEYS: [string, string][] = [['primary', 'Primario'], ['secondary', '
             <button class="btn btn-sm btn-link text-danger" (click)="removePage(p)" [disabled]="p.page_type === 'home'" title="Elimina"><lucide-icon name="trash-2" [size]="15"></lucide-icon></button>
           </td></tr></tbody></table></div></div>
       <form class="row g-2 align-items-end" (ngSubmit)="addPage()"><div class="col-md-5"><label class="form-label">Nuova pagina</label><input class="form-control" name="np" [(ngModel)]="newPage" placeholder="Titolo pagina"></div><div class="col-md-3"><button class="btn btn-outline-primary" [disabled]="!newPage || busy"><lucide-icon name="plus" [size]="16"></lucide-icon> Aggiungi</button></div>
-        <div class="col-md-4 fs-7 text-muted">{{ site.pages.length }} / {{ site.limits.pages_max === -1 ? 'illimitate' : site.limits.pages_max }} pagine del piano</div></form>
+        <div class="col-md-4 fs-7 text-muted">{{ site.pages.length }} / {{ (site.limits.pages_max === -1 || site.limits.pages_max === 0) ? 'illimitate' : site.limits.pages_max }} pagine del piano</div></form>
       <div class="card mt-3" *ngIf="seoPage"><div class="card-body row g-2">
         <h2 class="section-title">SEO: {{ seoPage.title }}</h2>
         <div class="col-md-6"><label class="form-label">Titolo SEO</label><input class="form-control" maxlength="70" [(ngModel)]="seoPage.seo_title"></div>
@@ -150,16 +151,51 @@ const COLOR_KEYS: [string, string][] = [['primary', 'Primario'], ['secondary', '
       </div></div>
       <ins-pager [meta]="subMeta" (go)="loadSubs($event)"></ins-pager>
     </div>
+
+    <!-- Hosting FTP -->
+    <div *ngIf="tab === 'hosting'" class="row g-3">
+      <div class="col-lg-8"><div class="card"><div class="card-body">
+        <h2 class="section-title">Credenziali hosting FTP</h2>
+        <p class="fs-7 text-muted mb-3">Pubblica una copia statica HTML del sito sul tuo spazio web (FTP, FTPS o SFTP). La pubblicazione sulla piattaforma BizWeek resta indipendente.</p>
+        <div class="row g-2">
+          <div class="col-md-8"><label class="form-label fs-7">Host</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="server" [size]="16"></lucide-icon></span><input class="form-control" [(ngModel)]="ftp.host" placeholder="ftp.tuodominio.it" [class.is-invalid]="err['host']"></div><div class="invalid-feedback d-block" *ngIf="err['host']">{{ err['host'] }}</div></div>
+          <div class="col-md-4"><label class="form-label fs-7">Porta</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="hash" [size]="16"></lucide-icon></span><input type="number" class="form-control" [(ngModel)]="ftp.port" min="1" max="65535"></div></div>
+          <div class="col-md-6"><label class="form-label fs-7">Protocollo</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="shield" [size]="16"></lucide-icon></span><select class="form-select" [(ngModel)]="ftp.protocol" (ngModelChange)="onFtpProtocol()"><option value="ftp">FTP</option><option value="ftps">FTPS</option><option value="sftp">SFTP</option></select></div></div>
+          <div class="col-md-6"><label class="form-label fs-7">Cartella remota</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="folder" [size]="16"></lucide-icon></span><input class="form-control" [(ngModel)]="ftp.root_path" placeholder="/public_html"></div></div>
+          <div class="col-md-6"><label class="form-label fs-7">Username</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span><input class="form-control" [(ngModel)]="ftp.username" autocomplete="off" [class.is-invalid]="err['username']"></div><div class="invalid-feedback d-block" *ngIf="err['username']">{{ err['username'] }}</div></div>
+          <div class="col-md-6"><label class="form-label fs-7">Password <span class="text-muted fw-normal" *ngIf="ftp.password_set">(lascia vuoto per non cambiarla)</span></label><div class="ins-input-icon"><span class="ico"><lucide-icon name="key-round" [size]="16"></lucide-icon></span><input type="password" class="form-control" [(ngModel)]="ftp.password" autocomplete="new-password" placeholder="{{ ftp.password_set ? '••••••••' : '' }}" [class.is-invalid]="err['password']"></div><div class="invalid-feedback d-block" *ngIf="err['password']">{{ err['password'] }}</div></div>
+          <div class="col-12 form-check ms-2 mt-1" *ngIf="ftp.protocol !== 'sftp'"><input type="checkbox" class="form-check-input" id="ftpPassive" [(ngModel)]="ftp.passive"><label class="form-check-label" for="ftpPassive">Modalita' passiva (consigliata)</label></div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button class="btn btn-primary" (click)="saveFtp()" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva</button>
+          <button class="btn btn-outline-secondary" (click)="testFtp()" [disabled]="busy || !ftp.host"><lucide-icon name="plug" [size]="16"></lucide-icon> Test connessione</button>
+          <button class="btn btn-accent" (click)="publishFtp()" [disabled]="busy || !ftpReady"><lucide-icon name="cloud-upload" [size]="16"></lucide-icon> Pubblica su hosting</button>
+        </div>
+      </div></div></div>
+      <div class="col-lg-4"><div class="card"><div class="card-body">
+        <h2 class="section-title">Come funziona</h2>
+        <ol class="fs-7 ps-3 mb-0">
+          <li class="mb-2">Inserisci le credenziali del tuo hosting (le trovi nel pannello del provider).</li>
+          <li class="mb-2">Salva e prova la connessione.</li>
+          <li class="mb-2">"Pubblica su hosting" genera le pagine HTML e le carica nella cartella remota.</li>
+          <li>La pubblicazione BizWeek (sottodominio/dominio) non viene modificata.</li>
+        </ol>
+        <div class="alert alert-info fs-7 mt-3 mb-0" *ngIf="!ftpReady">Configura e salva le credenziali per abilitare la pubblicazione su hosting.</div>
+        <div class="alert alert-success fs-7 mt-3 mb-0" *ngIf="ftpReady">Credenziali salvate: puoi pubblicare su hosting.</div>
+      </div></div></div>
+    </div>
   </ng-container>`,
 })
 export class SiteComponent implements OnInit {
   loading = true; site: any = null; templates: any[] = []; pick = ''; newSlug = ''; err: Record<string, string> = {}; busy = false; tab = 'pagine';
-  tabs = [{ k: 'pagine', l: 'Pagine' }, { k: 'tema', l: 'Tema e impostazioni' }, { k: 'domini', l: 'Domini' }, { k: 'versioni', l: 'Versioni' }, { k: 'messaggi', l: 'Messaggi' }];
+  tabs = [{ k: 'pagine', l: 'Pagine' }, { k: 'tema', l: 'Tema e impostazioni' }, { k: 'domini', l: 'Domini' }, { k: 'hosting', l: 'Hosting FTP' }, { k: 'versioni', l: 'Versioni' }, { k: 'messaggi', l: 'Messaggi' }];
   theme: any; settings: any = {}; ga = ''; fonts = FONTS; colorKeys = COLOR_KEYS; newPage = ''; seoPage: any = null;
   domains: any[] = []; hostname = ''; redirects: any[] = []; rd: any = { from_path: '', to_path: '', status_code: 301 }; versions: any[] = [];
   subs: any[] = []; subMeta: any; subStatus = ''; baseDomain = 'insegna.site';
+  ftp: any = { host: '', port: 21, username: '', password: '', root_path: '/', protocol: 'ftp', passive: true, password_set: false };
   constructor(private api: ApiService, private toast: ToastService, private route: ActivatedRoute, private router: Router) {}
   get homeId() { return this.site?.pages?.find((p: any) => p.page_type === 'home')?.id ?? this.site?.pages?.[0]?.id; }
+  get ftpReady() { return !!(this.ftp?.host && this.ftp?.username && this.ftp?.password_set); }
   ngOnInit() {
     this.route.paramMap.subscribe(pm => { this.tab = pm.get('tab') || 'pagine'; if (this.site) { this.loadTab(); } });
     this.load();
@@ -177,6 +213,12 @@ export class SiteComponent implements OnInit {
   private setSite(s: any) {
     this.site = s; this.theme = JSON.parse(JSON.stringify(s.theme)); this.settings = { language: 'it', cookieBanner: true, showPlatformBadge: true, ...(s.site_settings || {}) };
     this.ga = s.site_settings?.analytics?.ga4MeasurementId || ''; this.pick = s.template_code || '';
+    const f = s.ftp || s.site_settings?.ftp || {};
+    this.ftp = {
+      host: f.host || '', port: f.port || (f.protocol === 'sftp' ? 22 : 21), username: f.username || '',
+      password: '', root_path: f.root_path || '/', protocol: f.protocol || 'ftp',
+      passive: f.passive !== false, password_set: !!f.password_set,
+    };
   }
   reloadSite() { this.api.get<any>('/websites/' + this.site.id).subscribe(s => this.setSite(s)); }
   loadTab() {
@@ -199,6 +241,18 @@ export class SiteComponent implements OnInit {
   }
   publish() { const note = prompt('Nota per questa pubblicazione (facoltativa)') ?? null; if (note === null) { return; } this.run(this.api.post<any>(`/websites/${this.site.id}/publish`, { note: note || null }), 'Sito pubblicato', () => { this.reloadSite(); this.loadTab(); }); }
   unpublish() { if (confirm('Ritirare il sito? Non sara\' piu\' visibile al pubblico.')) { this.run(this.api.post(`/websites/${this.site.id}/unpublish`), 'Sito ritirato', () => this.reloadSite()); } }
+  onFtpProtocol() { if (!this.ftp.port || this.ftp.port === 21 || this.ftp.port === 22) { this.ftp.port = this.ftp.protocol === 'sftp' ? 22 : 21; } }
+  saveFtp() {
+    const body: any = { host: this.ftp.host, port: +this.ftp.port || undefined, username: this.ftp.username, root_path: this.ftp.root_path || '/', protocol: this.ftp.protocol, passive: !!this.ftp.passive };
+    if (this.ftp.password) { body.password = this.ftp.password; }
+    this.run(this.api.put<any>(`/websites/${this.site.id}/ftp`, body), 'Credenziali FTP salvate', r => { this.ftp.password = ''; this.ftp.password_set = !!r?.password_set; Object.assign(this.ftp, { host: r.host, port: r.port, username: r.username, root_path: r.root_path, protocol: r.protocol, passive: r.passive }); this.reloadSite(); });
+  }
+  testFtp() { this.run(this.api.post<any>(`/websites/${this.site.id}/ftp-test`), '', r => this.toast.ok(r?.message || 'Connessione riuscita')); }
+  publishFtp() {
+    if (!this.ftpReady) { this.toast.error('Configura prima le credenziali FTP'); return; }
+    if (!confirm('Caricare le pagine HTML sul tuo hosting via FTP?')) { return; }
+    this.run(this.api.post<any>(`/websites/${this.site.id}/publish-ftp`), '', r => this.toast.ok(`Pubblicato su hosting: ${r?.uploaded || 0} file caricati`));
+  }
   updatePage(p: any, body: any) { this.api.put(`/websites/${this.site.id}/pages/${p.id}`, body).subscribe({ next: () => this.toast.ok('Pagina aggiornata'), error: e => { this.toast.error(apiError(e)); this.reloadSite(); } }); }
   move(i: number, d: number) { const pages = this.site.pages; [pages[i], pages[i + d]] = [pages[i + d], pages[i]]; this.api.put(`/websites/${this.site.id}/pages/reorder`, { ids: pages.map((p: any) => p.id) }).subscribe({ error: e => { this.toast.error(apiError(e)); this.reloadSite(); } }); }
   addPage() { this.run(this.api.post(`/websites/${this.site.id}/pages`, { title: this.newPage }), 'Pagina creata', () => { this.newPage = ''; this.reloadSite(); }); }

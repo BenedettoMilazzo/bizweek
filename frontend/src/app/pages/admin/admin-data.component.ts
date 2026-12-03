@@ -114,10 +114,10 @@ const RES: Record<string, Res> = {
     <div class="modal-body row g-2">
       <ng-container *ngIf="key === 'cms-pages'">
         <div class="col-12"><div class="fs-8 text-uppercase text-muted fw-bold" style="letter-spacing:.06em">Contenuto</div></div>
-        <div class="col-md-8"><label class="form-label fs-7 mb-0">Titolo</label><input class="form-control" [(ngModel)]="form.title" [class.is-invalid]="err['title']" placeholder="es. Chi siamo"><div class="invalid-feedback">{{ err['title'] }}</div></div>
+        <div class="col-md-8"><label class="form-label fs-7 mb-0">Titolo</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="type" [size]="16"></lucide-icon></span><input class="form-control" [(ngModel)]="form.title" [class.is-invalid]="err['title']" placeholder="es. Chi siamo"></div><div class="invalid-feedback d-block" *ngIf="err['title']">{{ err['title'] }}</div></div>
         <div class="col-md-4"><label class="form-label fs-7 mb-0">Stato</label><select class="form-select" [(ngModel)]="form.status"><option value="draft">Bozza</option><option value="published">Pubblicata</option></select></div>
-        <div class="col-md-8"><label class="form-label fs-7 mb-0">Slug</label><input class="form-control font-monospace" [(ngModel)]="form.slug" [class.is-invalid]="err['slug']" placeholder="es. chi-siamo"><div class="invalid-feedback">{{ err['slug'] }}</div></div>
-        <div class="col-md-4"><label class="form-label fs-7 mb-0">Pubblicata il</label><input type="datetime-local" class="form-control" [(ngModel)]="form.published_at"></div>
+        <div class="col-md-8"><label class="form-label fs-7 mb-0">Slug</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="link" [size]="16"></lucide-icon></span><input class="form-control font-monospace" [(ngModel)]="form.slug" [class.is-invalid]="err['slug']" placeholder="es. chi-siamo"></div><div class="invalid-feedback d-block" *ngIf="err['slug']">{{ err['slug'] }}</div></div>
+        <div class="col-md-4"><label class="form-label fs-7 mb-0">Pubblicata il</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="calendar" [size]="16"></lucide-icon></span><input type="datetime-local" class="form-control" [(ngModel)]="form.published_at"></div></div>
         <div class="col-12">
           <label class="form-label fs-7 mb-1">Copertina</label>
           <div class="d-flex flex-wrap align-items-start gap-3 p-3 rounded-3 border bg-light">
@@ -143,23 +143,28 @@ const RES: Record<string, Res> = {
         </div>
         <div class="col-12 pt-2"><div class="fs-8 text-uppercase text-muted fw-bold" style="letter-spacing:.06em">SEO</div></div>
         <div class="col-12"><label class="form-label fs-7 mb-0">Titolo SEO</label>
-          <input class="form-control" [(ngModel)]="form.seo_title" maxlength="70" [class.is-invalid]="err['seo_title']" placeholder="Titolo nei risultati di ricerca (max 70)">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="search" [size]="16"></lucide-icon></span>
+          <input class="form-control" [(ngModel)]="form.seo_title" maxlength="70" [class.is-invalid]="err['seo_title']" placeholder="Titolo nei risultati di ricerca (max 70)"></div>
           <div class="d-flex justify-content-between fs-8 text-muted"><span>Compare su Google come titolo del risultato.</span><span>{{ (form.seo_title || '').length }}/70</span></div>
         </div>
         <div class="col-12"><label class="form-label fs-7 mb-0">Meta description</label>
-          <textarea class="form-control" rows="3" [(ngModel)]="form.seo_description" maxlength="170" [class.is-invalid]="err['seo_description']" placeholder="Breve descrizione per i motori di ricerca (max 170)"></textarea>
+          <div class="ins-input-icon tall"><span class="ico"><lucide-icon name="align-left" [size]="16"></lucide-icon></span>
+          <textarea class="form-control" rows="3" [(ngModel)]="form.seo_description" maxlength="170" [class.is-invalid]="err['seo_description']" placeholder="Breve descrizione per i motori di ricerca (max 170)"></textarea></div>
           <div class="d-flex justify-content-between fs-8 text-muted"><span>Snippet sotto il titolo nei risultati.</span><span>{{ (form.seo_description || '').length }}/170</span></div>
         </div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">Keywords</label>
-          <input class="form-control" [(ngModel)]="form.seo_keywords" maxlength="500" [class.is-invalid]="err['seo_keywords']" placeholder="es. chi siamo, azienda, portale locale">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="tag" [size]="16"></lucide-icon></span>
+          <input class="form-control" [(ngModel)]="form.seo_keywords" maxlength="500" [class.is-invalid]="err['seo_keywords']" placeholder="es. chi siamo, azienda, portale locale"></div>
           <div class="fs-8 text-muted">Elenco separato da virgole.</div>
         </div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">Autore</label>
-          <input class="form-control" [(ngModel)]="form.seo_author" maxlength="120" [class.is-invalid]="err['seo_author']" placeholder="es. Redazione Insegna">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span>
+          <input class="form-control" [(ngModel)]="form.seo_author" maxlength="120" [class.is-invalid]="err['seo_author']" placeholder="es. Redazione Insegna"></div>
           <div class="fs-8 text-muted">Meta author e Person in Schema.org.</div>
         </div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">Canonical</label>
-          <input class="form-control font-monospace" [(ngModel)]="form.canonical_path" maxlength="255" [class.is-invalid]="err['canonical_path']" placeholder="/pagine/chi-siamo">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="link" [size]="16"></lucide-icon></span>
+          <input class="form-control font-monospace" [(ngModel)]="form.canonical_path" maxlength="255" [class.is-invalid]="err['canonical_path']" placeholder="/pagine/chi-siamo"></div>
           <div class="fs-8 text-muted">Percorso relativo (opzionale).</div>
         </div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">Schema.org tipo</label>
@@ -202,11 +207,13 @@ const RES: Record<string, Res> = {
 
         <div class="col-12 pt-2"><div class="fs-8 text-uppercase text-muted fw-bold" style="letter-spacing:.06em">Open Graph</div></div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">OG titolo</label>
-          <input class="form-control" [(ngModel)]="form.og_title" maxlength="120" [class.is-invalid]="err['og_title']" placeholder="Vuoto = titolo SEO">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="share-2" [size]="16"></lucide-icon></span>
+          <input class="form-control" [(ngModel)]="form.og_title" maxlength="120" [class.is-invalid]="err['og_title']" placeholder="Vuoto = titolo SEO"></div>
           <div class="d-flex justify-content-end fs-8 text-muted"><span>{{ (form.og_title || '').length }}/120</span></div>
         </div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">OG description</label>
-          <textarea class="form-control" rows="2" [(ngModel)]="form.og_description" maxlength="300" [class.is-invalid]="err['og_description']" placeholder="Vuoto = meta description"></textarea>
+          <div class="ins-input-icon tall"><span class="ico"><lucide-icon name="align-left" [size]="16"></lucide-icon></span>
+          <textarea class="form-control" rows="2" [(ngModel)]="form.og_description" maxlength="300" [class.is-invalid]="err['og_description']" placeholder="Vuoto = meta description"></textarea></div>
           <div class="d-flex justify-content-end fs-8 text-muted"><span>{{ (form.og_description || '').length }}/300</span></div>
         </div>
         <div class="col-12">
@@ -224,10 +231,12 @@ const RES: Record<string, Res> = {
 
         <div class="col-12 pt-2"><div class="fs-8 text-uppercase text-muted fw-bold" style="letter-spacing:.06em">Twitter / X</div></div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">Twitter titolo</label>
-          <input class="form-control" [(ngModel)]="form.twitter_title" maxlength="120" [class.is-invalid]="err['twitter_title']" placeholder="Vuoto = OG / SEO">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="message-circle" [size]="16"></lucide-icon></span>
+          <input class="form-control" [(ngModel)]="form.twitter_title" maxlength="120" [class.is-invalid]="err['twitter_title']" placeholder="Vuoto = OG / SEO"></div>
         </div>
         <div class="col-md-6"><label class="form-label fs-7 mb-0">Twitter description</label>
-          <textarea class="form-control" rows="2" [(ngModel)]="form.twitter_description" maxlength="300" [class.is-invalid]="err['twitter_description']" placeholder="Vuoto = OG / meta description"></textarea>
+          <div class="ins-input-icon tall"><span class="ico"><lucide-icon name="align-left" [size]="16"></lucide-icon></span>
+          <textarea class="form-control" rows="2" [(ngModel)]="form.twitter_description" maxlength="300" [class.is-invalid]="err['twitter_description']" placeholder="Vuoto = OG / meta description"></textarea></div>
         </div>
       </ng-container>
       <ng-container *ngIf="key !== 'cms-pages'">
@@ -253,11 +262,16 @@ const RES: Record<string, Res> = {
       <ng-container *ngFor="let f of res.fields">
         <div *ngIf="!(key === 'categories' && f.k === 'image_path')" [class]="f.t === 'textarea' || f.t === 'json' || f.t === 'rich' ? 'col-12' : 'col-md-6'">
           <label class="form-label fs-7 mb-0">{{ f.l }}</label>
-          <input *ngIf="f.t === 'text'" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]">
-          <input *ngIf="f.t === 'number'" type="number" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]">
-          <input *ngIf="f.t === 'date'" type="datetime-local" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [class.is-invalid]="err[f.k]">
-          <textarea *ngIf="f.t === 'textarea'" class="form-control form-control-sm" rows="3" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''"></textarea>
-          <textarea *ngIf="f.t === 'json'" class="form-control form-control-sm font-monospace" rows="6" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></textarea>
+          <div *ngIf="f.t === 'text'" class="ins-input-icon"><span class="ico"><lucide-icon [name]="fieldIcon(f.k)" [size]="15"></lucide-icon></span>
+            <input class="form-control form-control-sm" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></div>
+          <div *ngIf="f.t === 'number'" class="ins-input-icon"><span class="ico"><lucide-icon name="euro" [size]="15"></lucide-icon></span>
+            <input type="number" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></div>
+          <div *ngIf="f.t === 'date'" class="ins-input-icon"><span class="ico"><lucide-icon name="calendar" [size]="15"></lucide-icon></span>
+            <input type="datetime-local" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [class.is-invalid]="err[f.k]"></div>
+          <div *ngIf="f.t === 'textarea'" class="ins-input-icon tall"><span class="ico"><lucide-icon name="align-left" [size]="15"></lucide-icon></span>
+            <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''"></textarea></div>
+          <div *ngIf="f.t === 'json'" class="ins-input-icon tall"><span class="ico"><lucide-icon name="file-text" [size]="15"></lucide-icon></span>
+            <textarea class="form-control form-control-sm font-monospace" rows="6" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></textarea></div>
           <ins-rich-editor *ngIf="f.t === 'rich'" [(ngModel)]="form[f.k]" output="plain" size="md" [invalid]="!!err[f.k]" [placeholder]="f.ph || 'Contenuto...'"></ins-rich-editor>
           <div class="fs-8 text-muted" *ngIf="f.t === 'rich'">Riga vuota = nuovo paragrafo; "- " elenco; **grassetto**.</div>
           <select *ngIf="f.t === 'select'" class="form-select form-select-sm" [(ngModel)]="form[f.k]" [class.is-invalid]="err[f.k]"><option *ngFor="let o of f.o" [value]="o">{{ o || '—' }}</option></select>
@@ -267,7 +281,8 @@ const RES: Record<string, Res> = {
             <option *ngFor="let o of opts[f.k] || []" [ngValue]="o.value">{{ o.label }}</option>
           </select>
           <div *ngIf="f.t === 'business'" class="position-relative">
-            <input class="form-control form-control-sm" [attr.data-field]="f.k" placeholder="Cerca per nome attivita'..." [(ngModel)]="bizQ" (ngModelChange)="searchBiz($event)" [class.is-invalid]="err[f.k]" autocomplete="off">
+            <div class="ins-input-icon"><span class="ico"><lucide-icon name="building-2" [size]="15"></lucide-icon></span>
+            <input class="form-control form-control-sm" [attr.data-field]="f.k" placeholder="Cerca per nome attivita'..." [(ngModel)]="bizQ" (ngModelChange)="searchBiz($event)" [class.is-invalid]="err[f.k]" autocomplete="off"></div>
             <div class="fs-8 text-muted" *ngIf="form[f.k]">Selezionata: {{ bizLabel }} (#{{ form[f.k] }})</div>
             <div class="list-group position-absolute w-100 shadow-sm" style="z-index:5" *ngIf="bizResults.length">
               <button type="button" class="list-group-item list-group-item-action fs-7" *ngFor="let b of bizResults" (click)="pickBiz(f.k, b)">{{ b.name }} <span class="text-muted">— {{ b.city || b.primary_location?.city || '' }}</span></button>
@@ -308,6 +323,21 @@ export class AdminArchiveComponent implements OnInit {
     if (c === 'published_at') { return 'Pubblicata'; }
     if (c === 'updated_at') { return 'Aggiornata'; }
     return this.res!.fields.find(f => f.k === c)?.l || (c === 'depth' ? 'Livello' : c);
+  }
+  fieldIcon(k: string): string {
+    const map: Record<string, string> = {
+      name: 'type', title: 'type', slug: 'link', email: 'mail', phone: 'phone', website: 'globe',
+      url: 'link', link: 'link', city: 'map-pin', address: 'map-pin', code: 'tag', sku: 'tag',
+      price: 'euro', amount: 'euro', description: 'align-left', notes: 'align-left',
+      subject: 'tag', message: 'message-circle', icon: 'sparkles', color: 'palette',
+    };
+    if (map[k]) { return map[k]; }
+    if (k.includes('email')) { return 'mail'; }
+    if (k.includes('phone') || k.includes('tel')) { return 'phone'; }
+    if (k.includes('url') || k.includes('link') || k.includes('slug')) { return 'link'; }
+    if (k.includes('date') || k.endsWith('_at')) { return 'calendar'; }
+    if (k.includes('city') || k.includes('address') || k.includes('geo')) { return 'map-pin'; }
+    return 'pencil';
   }
   show(v: any) { return v === true ? 'Si' : v === false ? 'No' : v ?? '—'; }
   private fmtDate(v: any) { return v ? new Date(v).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
@@ -588,10 +618,16 @@ export class AdminArchiveComponent implements OnInit {
         <option *ngFor="let m of payMethods" [value]="m.value">{{ m.label }}</option>
       </select>
     </div>
-    <div class="col-md-2"><label class="form-label fs-8 mb-0">Valido fino al</label>
-      <input type="date" class="form-control form-control-sm" [(ngModel)]="assign.until" title="Fino al (facoltativo)">
+    <div class="col-md-1"><label class="form-label fs-8 mb-0">Periodicita'</label>
+      <select class="form-select form-select-sm" [(ngModel)]="assign.interval" (ngModelChange)="recalcAssignUntil()">
+        <option value="month">Mensile</option>
+        <option value="year">Annuale</option>
+      </select>
     </div>
-    <div class="col-md-2"><button class="btn btn-sm btn-primary" type="button" (click)="assignPlan()" [disabled]="!assign.business_id">Assegna piano</button></div>
+    <div class="col-md-2"><label class="form-label fs-8 mb-0">Valido fino al</label>
+      <input type="date" class="form-control form-control-sm" [(ngModel)]="assign.until" title="Fino al">
+    </div>
+    <div class="col-md-1"><button class="btn btn-sm btn-primary" type="button" (click)="assignPlan()" [disabled]="!assign.business_id">Assegna</button></div>
   </div></div>
   <ins-datatable
     [columns]="dtCols"
@@ -655,9 +691,21 @@ export class AdminArchiveComponent implements OnInit {
         </select>
         <div class="fs-8 text-muted">Metodo registrato sul pagamento dell'abbonamento.</div>
       </div>
-      <div class="col-md-6"><label class="form-label fs-7 mb-0">Valido fino al (facoltativo)</label>
-        <input type="date" class="form-control" [(ngModel)]="planForm.until">
-        <div class="fs-8 text-muted">Aggiorna la fine del periodo corrente.</div>
+      <div class="col-md-4"><label class="form-label fs-7 mb-0">Periodicita'</label>
+        <select class="form-select" [(ngModel)]="planForm.interval" (ngModelChange)="recalcPlanUntil()">
+          <option value="month">Mensile</option>
+          <option value="year">Annuale</option>
+        </select>
+        <div class="fs-8 text-muted">La scadenza si calcola dalla data di attivazione.</div>
+      </div>
+      <div class="col-md-4"><label class="form-label fs-7 mb-0">Data di attivazione</label>
+        <div class="ins-input-icon"><span class="ico"><lucide-icon name="calendar" [size]="16"></lucide-icon></span>
+        <input type="date" class="form-control" [(ngModel)]="planForm.activated_at" (ngModelChange)="recalcPlanUntil()"></div>
+      </div>
+      <div class="col-md-4"><label class="form-label fs-7 mb-0">Valido fino al</label>
+        <div class="ins-input-icon"><span class="ico"><lucide-icon name="calendar" [size]="16"></lucide-icon></span>
+        <input type="date" class="form-control" [(ngModel)]="planForm.until"></div>
+        <div class="fs-8 text-muted">Calcolata automaticamente; puoi correggerla.</div>
       </div>
       <div class="col-12">
         <div class="form-check">
@@ -680,7 +728,7 @@ export class AdminBillingComponent implements OnInit {
   mode: 'sub' | 'pay' = 'sub';
   items: any[] = []; meta: any; q = ''; loading = false;
   canManage = false;
-  assign: any = { business_id: null, business_name: '', plan_code: 'BUSINESS', until: '', payment_method: 'manual' };
+  assign: any = { business_id: null, business_name: '', plan_code: 'BUSINESS', until: '', payment_method: 'manual', interval: 'month' };
   assignBizQ = ''; assignBizResults: any[] = []; private assignBizTimer: any;
   plans: { code: string; label: string }[] = [];
   payMethods = [
@@ -830,17 +878,43 @@ export class AdminBillingComponent implements OnInit {
     this.assignBizQ = b.name;
     this.assignBizResults = [];
   }
+  private addPeriod(isoDate: string, interval: 'month' | 'year'): string {
+    const d = new Date(isoDate + 'T12:00:00');
+    if (interval === 'year') { d.setFullYear(d.getFullYear() + 1); }
+    else { d.setMonth(d.getMonth() + 1); }
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  private todayIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  recalcAssignUntil() {
+    const start = this.todayIso();
+    const interval = (this.assign.interval === 'year' ? 'year' : 'month') as 'month' | 'year';
+    this.assign.until = this.addPeriod(start, interval);
+  }
+  recalcPlanUntil() {
+    if (!this.planForm) { return; }
+    const start = this.planForm.activated_at || this.todayIso();
+    const interval = (this.planForm.interval === 'year' ? 'year' : 'month') as 'month' | 'year';
+    this.planForm.until = this.addPeriod(start, interval);
+  }
   assignPlan() {
     if (!this.assign.business_id) { return; }
+    if (!this.assign.until) { this.recalcAssignUntil(); }
     this.api.put('/admin/subscriptions/0', {
       business_id: +this.assign.business_id,
       plan_code: this.assign.plan_code,
       until: this.assign.until || null,
+      interval: this.assign.interval || 'month',
       payment_method: this.assign.payment_method || 'manual',
     }).subscribe({
       next: () => {
         this.toast.ok('Piano assegnato');
-        this.assign = { business_id: null, business_name: '', plan_code: 'BUSINESS', until: '', payment_method: 'manual' };
+        this.assign = { business_id: null, business_name: '', plan_code: 'BUSINESS', until: '', payment_method: 'manual', interval: 'month' };
         this.assignBizQ = '';
         this.load(1);
       },
@@ -856,6 +930,8 @@ export class AdminBillingComponent implements OnInit {
             : raw === 'contante' || raw === 'contanti' ? 'cash'
               : raw === 'demo' ? 'manual'
                 : 'manual';
+    const interval = (s.price?.billing_interval === 'year' || s.billing_interval === 'year') ? 'year' : 'month';
+    const activated = s.current_period_start ? String(s.current_period_start).slice(0, 10) : this.todayIso();
     this.planForm = {
       id: s.id,
       business_id: s.business_id,
@@ -869,7 +945,9 @@ export class AdminBillingComponent implements OnInit {
       latest_invoice_id: s.latest_invoice_id || null,
       period_start: s.current_period_start ? new Date(s.current_period_start).toLocaleDateString('it-IT') : '',
       period_end: s.current_period_end ? new Date(s.current_period_end).toLocaleDateString('it-IT') : '',
-      until: s.current_period_end ? String(s.current_period_end).slice(0, 10) : '',
+      interval,
+      activated_at: activated,
+      until: s.current_period_end ? String(s.current_period_end).slice(0, 10) : this.addPeriod(activated, interval),
     };
   }
   savePlanModal() {
@@ -880,6 +958,8 @@ export class AdminBillingComponent implements OnInit {
       plan_code: this.planForm.plan_code,
       status: this.planForm.status || 'active',
       until: this.planForm.until || null,
+      interval: this.planForm.interval || 'month',
+      activated_at: this.planForm.activated_at || null,
       payment_method: this.planForm.payment_method || 'manual',
       cancel_at_period_end: !!this.planForm.cancel_at_period_end,
     }).subscribe({
@@ -1094,40 +1174,47 @@ export class AdminBillingComponent implements OnInit {
         <div class="col-12"><div class="sec-label">Nominativo</div></div>
         <div class="col-md-6">
           <label class="form-label" for="u-fn">Nome</label>
-          <input id="u-fn" class="form-control" [(ngModel)]="form.first_name" [class.is-invalid]="err['first_name']" placeholder="Mario" autocomplete="given-name">
-          <div class="invalid-feedback">{{ err['first_name'] }}</div>
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span>
+          <input id="u-fn" class="form-control" [(ngModel)]="form.first_name" [class.is-invalid]="err['first_name']" placeholder="Mario" autocomplete="given-name"></div>
+          <div class="invalid-feedback d-block" *ngIf="err['first_name']">{{ err['first_name'] }}</div>
         </div>
         <div class="col-md-6">
           <label class="form-label" for="u-ln">Cognome</label>
-          <input id="u-ln" class="form-control" [(ngModel)]="form.last_name" [class.is-invalid]="err['last_name']" placeholder="Rossi" autocomplete="family-name">
-          <div class="invalid-feedback">{{ err['last_name'] }}</div>
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span>
+          <input id="u-ln" class="form-control" [(ngModel)]="form.last_name" [class.is-invalid]="err['last_name']" placeholder="Rossi" autocomplete="family-name"></div>
+          <div class="invalid-feedback d-block" *ngIf="err['last_name']">{{ err['last_name'] }}</div>
         </div>
 
         <div class="col-12"><div class="sec-label">Contatti</div></div>
         <div class="col-md-6">
           <label class="form-label" for="u-em">Email</label>
-          <input id="u-em" type="email" class="form-control" [(ngModel)]="form.email" [class.is-invalid]="err['email']" placeholder="nome@email.it" autocomplete="email">
-          <div class="invalid-feedback">{{ err['email'] }}</div>
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="mail" [size]="16"></lucide-icon></span>
+          <input id="u-em" type="email" class="form-control" [(ngModel)]="form.email" [class.is-invalid]="err['email']" placeholder="nome@email.it" autocomplete="email"></div>
+          <div class="invalid-feedback d-block" *ngIf="err['email']">{{ err['email'] }}</div>
         </div>
         <div class="col-md-6">
           <label class="form-label" for="u-pec">PEC</label>
-          <input id="u-pec" type="email" class="form-control" [(ngModel)]="form.pec" [class.is-invalid]="err['pec']" placeholder="nome@pec.it">
-          <div class="invalid-feedback">{{ err['pec'] }}</div>
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="mails" [size]="16"></lucide-icon></span>
+          <input id="u-pec" type="email" class="form-control" [(ngModel)]="form.pec" [class.is-invalid]="err['pec']" placeholder="nome@pec.it"></div>
+          <div class="invalid-feedback d-block" *ngIf="err['pec']">{{ err['pec'] }}</div>
         </div>
         <div class="col-md-6">
           <label class="form-label" for="u-ph">Telefono</label>
-          <input id="u-ph" class="form-control" [(ngModel)]="form.phone" placeholder="+39 ...">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="phone" [size]="16"></lucide-icon></span>
+          <input id="u-ph" class="form-control" [(ngModel)]="form.phone" placeholder="+39 ..."></div>
         </div>
         <div class="col-md-6">
           <label class="form-label" for="u-mob">Mobile</label>
-          <input id="u-mob" class="form-control" [(ngModel)]="form.mobile" placeholder="+39 ...">
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="smartphone" [size]="16"></lucide-icon></span>
+          <input id="u-mob" class="form-control" [(ngModel)]="form.mobile" placeholder="+39 ..."></div>
         </div>
 
         <div class="col-12"><div class="sec-label">Accesso</div></div>
         <div class="col-md-6">
           <label class="form-label" for="u-pw">Password <span class="text-muted fw-normal" *ngIf="form.id">(opzionale)</span></label>
-          <input id="u-pw" type="password" class="form-control" [(ngModel)]="form.password" [class.is-invalid]="err['password']" [placeholder]="form.id ? 'Lascia vuoto per non cambiare' : 'Min. 8 caratteri'" autocomplete="new-password">
-          <div class="invalid-feedback">{{ err['password'] }}</div>
+          <div class="ins-input-icon"><span class="ico"><lucide-icon name="lock" [size]="16"></lucide-icon></span>
+          <input id="u-pw" type="password" class="form-control" [(ngModel)]="form.password" [class.is-invalid]="err['password']" [placeholder]="form.id ? 'Lascia vuoto per non cambiare' : 'Min. 8 caratteri'" autocomplete="new-password"></div>
+          <div class="invalid-feedback d-block" *ngIf="err['password']">{{ err['password'] }}</div>
         </div>
         <div class="col-md-6">
           <label class="form-label" for="u-st">Stato</label>

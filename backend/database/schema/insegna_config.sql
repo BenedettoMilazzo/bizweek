@@ -55,6 +55,8 @@ SELECT p.id, f.id,
       WHEN 'builder.pages.max'     THEN ELT(p.rank_level + 1, 0, 0, 10, 50)
       WHEN 'builder.versions.max'  THEN ELT(p.rank_level + 1, 0, 0, 20, 100)
       WHEN 'team.members.max'      THEN ELT(p.rank_level + 1, 1, 2, 5, 20)
+      WHEN 'account.businesses.max' THEN 1
     END END,
   CASE WHEN f.code = 'stats.level' THEN ELT(p.rank_level + 1, 'none', 'basic', 'advanced', 'advanced') END
-FROM subscription_plans p CROSS JOIN features f;
+FROM subscription_plans p CROSS JOIN features f
+WHERE NOT EXISTS (SELECT 1 FROM plan_features pf WHERE pf.plan_id = p.id AND pf.feature_id = f.id);

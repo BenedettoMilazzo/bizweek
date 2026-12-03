@@ -1,4 +1,4 @@
-/** UI leggera + widget pesanti (datatable/editor) per area/admin. */
+﻿/** UI leggera + widget pesanti (datatable/editor) per area/admin. */
 export * from './shared-light';
 export { DataTableComponent } from './datatable.component';
 export type { DtColumn } from './datatable.component';

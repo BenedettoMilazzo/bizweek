@@ -17,9 +17,14 @@ class RequireResourcePermission
 
     public function handle(Request $request, Closure $next)
     {
-        $perm = self::MAP[$request->route('resource')] ?? null;
+        $resource = $request->route('resource');
+        $perm = self::MAP[$resource] ?? null;
         if (! $perm || ! $request->user()?->hasPlatformPermission($perm)) {
             throw new AuthorizationException('Permesso mancante: '.($perm ?? 'risorsa'));
+        }
+        $section = \App\Support\Access\AdminSections::RESOURCE_SECTION[$resource] ?? null;
+        if (! $section || ! app(\App\Services\Access\SectionAccessService::class)->can($request->user(), $section)) {
+            throw new AuthorizationException('Sezione non abilitata per il tuo account: '.($section ?? $resource));
         }
         return $next($request);
     }

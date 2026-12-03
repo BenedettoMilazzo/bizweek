@@ -1,9 +1,10 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { COMMON, SHARED } from '../../shared/shared';
 import { ApiService } from '../../core/api.service';
 import { SeoService } from '../../core/seo.service';
+import { SiteSettings } from '../../core/site-settings.service';
 
 /** Directory /attivita — layout ricco ispirato a elencomenu (tema chiaro BizWeek). */
 @Component({
@@ -327,7 +328,7 @@ export class ListingsComponent implements OnInit {
   items: any[] = []; meta: any; loading = true; cats: any[] = []; topCats: any[] = [];
   geoBusy = false; geoMsg = ''; geoError = '';
 
-  constructor(private api: ApiService, private route: ActivatedRoute, private router: Router, private seo: SeoService) {}
+  constructor(private api: ApiService, private route: ActivatedRoute, private router: Router, private seo: SeoService, private site: SiteSettings) {}
 
   get heading() {
     const t = this.meta?.pagination?.total ?? 0;
@@ -388,7 +389,7 @@ export class ListingsComponent implements OnInit {
       lat: this.f.lat,
       lng: this.f.lng,
       page,
-      per_page: 24,
+      per_page: Math.min(50, Math.max(5, +this.site.get('search.per_page', 20) || 20)),
     };
     Object.keys(q).forEach(k => (q[k] === null || q[k] === '' || q[k] === false) && delete q[k]);
     this.api.page<any>('/public/search', q).subscribe({

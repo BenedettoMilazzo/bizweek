@@ -108,17 +108,60 @@ PORT=4000 node dist/frontend/server/main.js      # server SSR di produzione
 
 Tutti gli account DEMO hanno la stessa password: **`Demo!Insegna2026`**
 
-| Email | Ruolo |
-|---|---|
-| `superadmin@insegna.test` | Super amministratore (piani, impostazioni, ruoli e permessi) |
-| `admin@insegna.test` | Amministratore / moderatore (senza impostazioni, ruoli e piani) |
-| `titolare@insegna.test` | Titolare delle 8 attività DEMO (area aziendale + Website Builder) |
-| `editor@insegna.test` | Editor invitato su un'attività |
-| `cliente@insegna.test`, `cliente2@insegna.test`, `cliente3@insegna.test` | Utenti/clienti (recensioni, preferiti) |
+| Email | Livello | Note |
+|---|---|---|
+| `superadmin@insegna.test` | admin | ruolo `super_admin` + `admin`: tutte le voci, ruoli, Accessi editor |
+| `admin@insegna.test` | admin | tutte le voci della sidebar (vedi mappatura sotto) |
+| `qa.editor@insegna.test` | editor | **TEST QA**: ruolo `editor`; Utenti e Impostazioni sono sempre riservate all'admin, Abbonamenti è spento |
+| `titolare@insegna.test` | user | titolare delle 8 attività DEMO (area attività + Website Builder) |
+| `editor@insegna.test` | user | membro del team di un'attività (ruolo d'attività `business_editor`) |
+| `cliente@insegna.test`, `cliente2@insegna.test`, `cliente3@insegna.test` | customer | seguono schede, ordini, messaggi DEMO |
 
 I dati DEMO sono marcati "(DEMO)" e vengono creati solo fuori produzione (`SEED_DEMO=true`). Siti pubblicati DEMO in locale: <http://localhost:8000/sites/trattoria-del-duomo-demo> e <http://localhost:8000/sites/bb-ai-benedettini-demo>.
 
 **Cambiare o disattivare questi account prima di qualsiasi messa online.**
+
+## 5-bis. Livelli di accesso e permessi
+
+Ogni account ha un **livello** (`access_level` in `GET /api/v1/auth/me`) calcolato dai ruoli di piattaforma (`roles.scope = platform`, tabella `user_roles`):
+
+| Livello | Ruolo | Dove arriva | Cosa vede |
+|---|---|---|---|
+| **admin** | `admin` (anche `super_admin`) | `/admin` | tutte le voci della sidebar, **Accessi editor**, ruoli e permessi |
+| **editor** | `editor` (e ogni ruolo di backoffice personalizzato) | `/admin` | tutte le voci tranne **Utenti** e **Impostazioni** (solo admin); le altre l'admin può spegnerle in *Admin → Accessi editor* |
+| **user** | `user` (titolare/membro di un'attività) | `/area` | dashboard dell'attività, Statistiche, Analytics, Messaggi ricevuti, Ordini ricevuti, Prenotazioni, Coupon / Promozioni, scheda, sito (solo piani Premium e Pro), account |
+| **customer** | `customer` | `/area/cliente` | dashboard, statistiche, analytics, schede seguite, aggiornamenti, messaggi (risposte dell'attività o della piattaforma), ordini, coupon |
+
+**Restrizioni editor.** Le voci sono in `app/Support/Access/AdminSections.php`. Una voce è accessibile all'editor se è attiva **per l'utente** (eccezione *Consenti/Blocca*) oppure, se l'utente *Eredita*, **per il suo ruolo**, e se il ruolo ha i permessi tecnici della voce. Le scelte sono salvate in `role_section_access` e `user_section_access` e applicate sia alla sidebar (Angular `sectionGuard`) sia alle API (middleware `section:`), che rispondono 403. Restano solo dell'admin: **Utenti** (elenco, invito, creazione, modifica ed eliminazione degli account), **Impostazioni** della piattaforma, ruoli e permessi, Accessi editor, creazione/modifica di account admin, import ISTAT. Queste voci non compaiono in *Accessi editor* e non si possono delegare. Un editor con solo *Edit home* può modificare solo le chiavi di impostazioni `home.*`, `brand.*`, `navbar.*`, `topbar.*`, `footer.*`, `site.*`, `social.*`, `company.*`.
+
+**Ruoli d'attività** (per singola attività, `business_users.role_id`): `business_owner` ha tutti i permessi; `business_editor` mantiene i permessi che aveva e riceve in più messaggi, ordini e prenotazioni (non coupon e aggiornamenti ai follower).
+
+**Mappatura dei ruoli esistenti** (migrazione `2026_12_04_000000_access_levels_engagement`, additiva e idempotente; nessun ruolo o dato viene rimosso):
+
+| Prima | Dopo |
+|---|---|
+| `super_admin` | mantiene `super_admin` + riceve `admin` |
+| `admin` (moderatore) | resta `admin` → ora **accesso completo** a tutte le voci |
+| ruoli di backoffice personalizzati | livello editor (limitabili come `editor`) |
+| utenti senza ruolo di piattaforma, membri di un'attività | `user` |
+| utenti senza ruolo di piattaforma e senza attività | `customer` |
+| `business_owner` / `business_editor` | invariati, ricevono i nuovi permessi d'attività |
+
+In registrazione si sceglie *Cliente* (customer) o *Ho un'attività* (user); un customer che crea un'attività o accetta un invito diventa user.
+
+**Sidebar dell'area attività (livello user).** Non contiene le voci *Utenti* (team dell'attività), *Impostazioni*, *Sicurezza* e *Nuova attività*. *Sicurezza* (password e autenticazione a due fattori) resta disponibile dal pulsante in alto a destra; la pagina `/area/sicurezza` non è stata eliminata. *Nuova attività* resta per chi non ha ancora un'attività (onboarding) e per i customer (*Hai un'attività? Registrala*). Via API un account può registrare la prima attività sempre; le successive sono bloccate (403 `BUSINESS_LIMIT_REACHED`) salvo che il piano preveda un limite `account.businesses.max` maggiore di 1 (nei piani predefiniti FREE, BUSINESS, PREMIUM e PRO il valore è 1). La gestione del team (`GET/PUT/DELETE /businesses/{id}/members` e gli inviti) è riservata allo staff di piattaforma (admin/editor) e risponde 403 al livello user. L'accettazione di un invito già ricevuto resta disponibile. Nel backoffice, la scheda attività ha un tab Team in sola lettura.
+
+**Website Builder.** È incluso solo nei piani **Premium** e **Pro** (`builder.enabled` nel database). La voce *Il mio sito* compare solo in quel caso. Creazione, modifica, pubblicazione e gestione domini rispondono `402 FEATURE_NOT_INCLUDED` sui piani Free e Business o senza abbonamento (stesso codice già usato per i limiti di piano). La lettura del sito resta possibile. Un admin può sbloccare il builder su una singola attività con un'eccezione in *Funzionalità* (come già previsto).
+
+**Aggiornare un database esistente** (phpMyAdmin/XAMPP o MySQL 8), in alternativa a `php artisan migrate`: fare un backup, poi importare `docs/database/upgrade_2026_12_04_permessi.sql` (rieseguibile; registra le migrazioni in `migrations`, quindi un successivo `php artisan migrate` non le riapplica).
+
+**Nuove API** (prefisso `/api/v1`):
+
+- Admin: `GET /admin/editor-access`, `PUT /admin/editor-access/roles/{roleId}` (`{sections:{key:bool}}`), `PUT /admin/editor-access/users/{userId}` (`{overrides:{key:true|false|null}}`); `GET|POST /admin/businesses/{id}/messages/{messageId}[/replies]`; `GET|POST|PUT|DELETE /admin/businesses/{id}/bookings`.
+- Attività (header `X-Business-Id`): `GET /business/engagement/summary`, `GET /business/analytics`, `/business/messages`, `/business/orders` (+ `PUT …/{id}/status`), `/business/bookings`, `/business/coupons`, `/business/updates`.
+- Customer: `/me/dashboard`, `/me/statistics`, `/me/analytics`, `/me/follows`, `/me/updates`, `/me/coupons`, `/me/messages`, `/me/orders` (+ `POST …/{id}/cancel`).
+
+Gli ordini non prevedono pagamento online (pagamento al ritiro/consegna). Le notifiche sono salvate nel database (campanella/area riservata).
 
 ## 6. Debug in VS Code
 

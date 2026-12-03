@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\Admin\AdminService;
 use App\Services\Admin\RoleService;
+use App\Services\Settings\EnvFileService;
 use App\Services\Settings\IntegrationsService;
 use App\Services\Settings\SettingsService;
 use App\Support\ApiResponse;
@@ -13,7 +14,13 @@ use Illuminate\Http\Request;
 /** Impostazioni di piattaforma, prove delle integrazioni, ruoli e permessi, utenti staff. */
 class AdminSettingsController extends Controller
 {
-    public function __construct(private SettingsService $settings, private IntegrationsService $integrations, private RoleService $roles, private AdminService $admin) {}
+    public function __construct(
+        private SettingsService $settings,
+        private IntegrationsService $integrations,
+        private RoleService $roles,
+        private AdminService $admin,
+        private EnvFileService $envFile,
+    ) {}
 
     public function index()
     {
@@ -25,12 +32,14 @@ class AdminSettingsController extends Controller
         $data = $r->validate(['values' => 'required_without_all:items,clear|array', 'clear' => 'sometimes|array', 'clear.*' => 'string',
             'items' => 'sometimes|array', 'items.*.key' => 'required_with:items|string', 'items.*.value' => 'present']);
         $values = $data['values'] ?? collect($data['items'] ?? [])->mapWithKeys(fn ($i) => [$i['key'] => $i['value']])->all();
+        app(\App\Services\Access\SectionAccessService::class)->assertSettingKeys($r->user(), array_merge(array_keys($values), $data['clear'] ?? []));
         return ApiResponse::ok($this->settings->update($values, $data['clear'] ?? [], $r->user()));
     }
 
     public function upload(Request $r)
     {
         $data = $r->validate(['key' => 'required|string', 'file' => 'required|file|max:2048|mimes:png,jpg,jpeg,webp,svg,ico']);
+        app(\App\Services\Access\SectionAccessService::class)->assertSettingKeys($r->user(), [$data['key']]);
         return ApiResponse::ok($this->settings->upload($data['key'], $r->file('file'), $r->user()));
     }
 
@@ -45,6 +54,48 @@ class AdminSettingsController extends Controller
     public function test(Request $r, string $channel)
     {
         return ApiResponse::ok(['message' => $this->integrations->test($channel, $r->user())]);
+    }
+
+    /** Configurazione database da .env (password mai restituita in chiaro). */
+    public function database()
+    {
+        return ApiResponse::ok($this->envFile->databaseConfig());
+    }
+
+    public function testDatabase(Request $r)
+    {
+        $data = $r->validate([
+            'host' => 'required|string|max:191',
+            'port' => 'nullable|integer|between:1,65535',
+            'database' => 'required|string|max:64',
+            'username' => 'required|string|max:64',
+            'password' => 'nullable|string|max:255',
+        ]);
+        if (! array_key_exists('password', $data) || $data['password'] === null || $data['password'] === '') {
+            unset($data['password']); // usa quella gia' in .env
+        }
+
+        return ApiResponse::ok(['message' => $this->envFile->testDatabase($data)]);
+    }
+
+    public function updateDatabase(Request $r)
+    {
+        $data = $r->validate([
+            'host' => 'required|string|max:191',
+            'port' => 'nullable|integer|between:1,65535',
+            'database' => 'required|string|max:64',
+            'username' => 'required|string|max:64',
+            'password' => 'nullable|string|max:255',
+        ]);
+        if (! array_key_exists('password', $data) || $data['password'] === null || $data['password'] === '') {
+            unset($data['password']);
+        }
+        $out = $this->envFile->updateDatabase($data);
+        app(\App\Services\Audit\AuditLogger::class)->log('admin.settings.database_updated', null, [], [
+            'host' => $out['host'], 'database' => $out['database'], 'username' => $out['username'],
+        ]);
+
+        return ApiResponse::ok($out);
     }
 
     // ---------- ruoli e permessi ----------

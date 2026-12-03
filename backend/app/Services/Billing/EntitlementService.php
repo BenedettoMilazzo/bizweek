@@ -42,7 +42,10 @@ class EntitlementService
         return $valid ? $sub->plan : SubscriptionPlan::where('is_default', 1)->firstOrFail();
     }
 
-    /** @return array<string, bool|int|string|null> mappa codice funzionalita' => valore (-1 = illimitato) */
+    /**
+     * @return array<string, bool|int|string|null> mappa codice funzionalita' => valore
+     * Per i limiti: 0 = illimitato; assente/null = non inclusa nel piano.
+     */
     public function features(Business|int $business): array
     {
         $id = $business instanceof Business ? $business->id : $business;
@@ -57,7 +60,8 @@ class EntitlementService
             if ($f) { $values[$f->code] = $this->valueOf($f, $pf); }
         }
         foreach ($features as $f) {
-            $values[$f->code] ??= $f->type === 'boolean' ? false : ($f->type === 'limit' ? 0 : null);
+            // limiti assenti restano null (non inclusi); 0 sul piano = illimitato
+            $values[$f->code] ??= $f->type === 'boolean' ? false : null;
         }
         $overrides = BusinessFeatureOverride::where('business_id', $id)
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->get();

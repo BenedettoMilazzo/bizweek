@@ -44,7 +44,7 @@ abstract class TestCase extends BaseTestCase
             'category_id' => \App\Models\Category::where('slug', 'ristoranti')->value('id'),
             'location' => ['address_line' => 'Via Etnea', 'street_number' => '1', 'municipality_id' => Municipality::where('slug', 'catania')->value('id'), 'postal_code' => '95124'],
             'contacts' => ['phone' => '+39 095 000000'],
-        ], $extra));
+        ], $extra), true);
         if ($plan !== 'FREE') {
             $this->setPlan($b, $plan);
         }

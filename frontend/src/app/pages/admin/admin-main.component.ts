@@ -1960,7 +1960,7 @@ export class AdminModerationComponent implements OnInit {
     this.bizResults = [];
   }
   submitAddReview() {
-    if (!this.addForm?.business_id) { this.toast.error('Seleziona un\'attivita\''); return; }
+    if (!this.addForm?.business_id) { this.toast.error('Seleziona un\'attivita'); return; }
     if (!String(this.addForm.author_name || '').trim()) { this.toast.error('Indica il nome dell\'autore'); return; }
     if (!String(this.addForm.body || '').trim()) { this.toast.error('Inserisci il testo della recensione'); return; }
     this.addBusy = true;

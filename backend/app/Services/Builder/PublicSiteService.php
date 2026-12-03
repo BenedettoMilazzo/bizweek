@@ -73,6 +73,25 @@ class PublicSiteService
         return app()->environment('local', 'testing') ? url('/sites/'.$site->slug) : $this->canonicalBase($site);
     }
 
+    /**
+     * URL di anteprima stabile (senza token) se esiste un sito non ancora online.
+     * Il token firmato resta solo per l'area riservata (POST /websites/{id}/preview).
+     */
+    public function previewUrlFor(int $businessId): ?string
+    {
+        if ($this->liveUrlFor($businessId)) {
+            return null;
+        }
+        $site = Website::withoutGlobalScopes()->where('business_id', $businessId)->first();
+        if (! $site) {
+            return null;
+        }
+        // In locale punta a /sites/{slug} (404 se non pubblicato); in prod al sottodominio previsto.
+        return app()->environment('local', 'testing')
+            ? url('/sites/'.$site->slug)
+            : $this->canonicalBase($site);
+    }
+
     public function canonicalBase(Website $site): string
     {
         $primary = WebsiteDomain::where('website_id', $site->id)->where('is_primary', 1)->where('status', 'active')->value('hostname');

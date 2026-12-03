@@ -9,14 +9,14 @@
 
 # API Laravel
 api.insegna.it {
-	root * /var/www/insegna/backend/public
+	root * /var/www/bizweek_/backend/public
 	php_fastcgi unix//run/php/php8.2-fpm.sock
 	file_server
 	encode gzip
 }
 
 # Portale Angular SSR
-insegna.it, www.insegna.it {
+bizweek.it, www.bizweek.it {
 	reverse_proxy 127.0.0.1:4000
 	encode gzip
 }
@@ -26,7 +26,7 @@ https:// {
 	tls {
 		on_demand
 	}
-	root * /var/www/insegna/backend/public
+	root * /var/www/bizweek_/backend/public
 	php_fastcgi unix//run/php/php8.2-fpm.sock
 	file_server
 	encode gzip

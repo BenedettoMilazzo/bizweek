@@ -95,12 +95,15 @@ class SettingsService
             }
             $groups[] = ['key' => $g, 'label' => $grp['label'], 'icon' => $grp['icon'], 'help' => $grp['help'] ?? null, 'test' => $grp['test'] ?? null, 'fields' => $fields];
         }
+        $envFile = app(EnvFileService::class);
+
         return [
             'groups' => $groups,
-            'environment' => [ // valori infrastrutturali gestiti solo da .env (mostrati in sola lettura)
+            'environment' => [ // valori infrastrutturali da .env (DB modificabile dal pannello)
                 'app_url' => config('app.url'), 'frontend_url' => config('app.frontend_url'),
                 'sites_base_domain' => config('insegna.sites_base_domain'), 'portal_hosts' => implode(', ', config('insegna.portal_hosts')),
                 'queue' => config('queue.default'), 'cache' => config('cache.default'), 'app_env' => config('app.env'),
+                'database' => $envFile->databaseConfig(),
             ],
         ];
     }

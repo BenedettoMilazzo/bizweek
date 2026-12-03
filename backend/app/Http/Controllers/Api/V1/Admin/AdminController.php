@@ -262,6 +262,21 @@ class AdminController extends Controller
     public function plans() { return ApiResponse::ok($this->admin->plans()); }
     public function features() { return ApiResponse::ok(Feature::orderBy('sort_order')->get()); }
 
+    public function storeFeature(Request $r)
+    {
+        $data = $r->validate([
+            'name' => 'required|string|max:150',
+            'type' => 'required|in:boolean,limit,enum',
+            'code' => ['nullable', 'string', 'max:64', 'regex:/^[a-z][a-z0-9_.]*$/', 'unique:features,code'],
+            'group_name' => 'nullable|string|max:64',
+            'description' => 'nullable|string|max:255',
+            'options' => 'nullable',
+            'sort_order' => 'nullable|integer|min:0|max:9999',
+        ]);
+
+        return ApiResponse::created($this->admin->createFeature($data));
+    }
+
     public function updatePlan(Request $r, int $planId)
     {
         $data = $r->validate(['name' => 'sometimes|string|max:100', 'description' => 'sometimes|nullable|string|max:500', 'trial_days' => 'sometimes|integer|min:0|max:90',
@@ -272,7 +287,12 @@ class AdminController extends Controller
 
     public function updatePlanFeatures(Request $r, int $planId)
     {
-        $data = $r->validate(['items' => 'present|array', 'items.*.feature' => 'required|string|exists:features,code', 'items.*.value' => 'present']);
+        $data = $r->validate([
+            'items' => 'present|array',
+            'items.*.feature' => 'required|string|exists:features,code',
+            'items.*.value' => 'present',
+            'items.*.name' => 'nullable|string|max:150',
+        ]);
         return ApiResponse::ok($this->admin->updatePlanFeatures($planId, $data['items']));
     }
 
@@ -285,6 +305,8 @@ class AdminController extends Controller
             'business_id' => 'required|integer|exists:businesses,id',
             'plan_code' => 'required|exists:subscription_plans,code',
             'until' => 'nullable|date',
+            'interval' => 'nullable|in:month,year',
+            'activated_at' => 'nullable|date',
             'status' => 'nullable|in:active,trialing,past_due,canceled,expired,incomplete',
             'payment_method' => 'nullable|string|max:40',
             'gateway' => 'nullable|string|max:40',
@@ -298,6 +320,8 @@ class AdminController extends Controller
                 $r->user(),
                 $data['payment_method'] ?? $data['gateway'] ?? 'manual',
                 $data['status'] ?? 'active',
+                $data['interval'] ?? 'month',
+                $data['activated_at'] ?? null,
             ));
         }
         return ApiResponse::ok($this->admin->updateSubscription($subscriptionId, $data, $r->user()));

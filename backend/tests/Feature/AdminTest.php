@@ -14,8 +14,11 @@ class AdminTest extends TestCase
         $this->getJson('/api/v1/admin/dashboard', ['Authorization' => ''])->assertStatus(403);
         $admin = $this->makeUser([], 'admin');
         $this->asUser($admin)->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonStructure(['data' => ['totals' => ['businesses', 'mrr_cents'], 'signups_30d']]);
-        // operazioni riservate al super admin
-        $this->asUser($admin)->putJson('/api/v1/admin/settings', ['items' => [['key' => 'site.name', 'value' => 'X']]])->assertStatus(403);
+        // livello admin: gestisce ogni voce; un editor con "Impostazioni" limitata dall'admin riceve 403
+        $editor = $this->makeUser([], 'editor');
+        foreach (['impostazioni', 'edit-home'] as $k) { \Illuminate\Support\Facades\DB::table('role_section_access')->insert(['role_id' => \App\Models\Role::where('name', 'editor')->value('id'), 'section_key' => $k, 'enabled' => 0]); }
+        $this->asUser($editor)->getJson('/api/v1/admin/dashboard')->assertOk();
+        $this->asUser($editor)->putJson('/api/v1/admin/settings', ['items' => [['key' => 'site.name', 'value' => 'X']]])->assertStatus(403);
     }
 
     public function test_moderation_flow_and_audit(): void

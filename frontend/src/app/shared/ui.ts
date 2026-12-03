@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
+﻿import { Component, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
@@ -29,15 +29,36 @@ export class StarsComponent { @Input() value = 0; get round() { return Math.roun
 @Component({
   selector: 'ins-pager', standalone: true, imports: [CommonModule],
   template: `
-  <nav *ngIf="p?.last_page > 1" class="d-flex justify-content-between align-items-center mt-3">
-    <span class="text-muted fs-7">{{ p.total }} risultati &middot; pagina {{ p.page }} di {{ p.last_page }}</span>
-    <div class="btn-group">
-      <button class="btn btn-outline-secondary btn-sm" [disabled]="p.page <= 1" (click)="go.emit(p.page - 1)">Precedente</button>
-      <button class="btn btn-outline-secondary btn-sm" [disabled]="p.page >= p.last_page" (click)="go.emit(p.page + 1)">Successiva</button>
+  <nav *ngIf="p?.last_page > 1" class="ins-pager d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2" aria-label="Paginazione">
+    <span class="text-muted fs-7">{{ p.total }} risultat{{ p.total === 1 ? 'o' : 'i' }} &middot; pagina {{ p.page }} di {{ p.last_page }}</span>
+    <div class="btn-group flex-wrap">
+      <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="p.page <= 1" (click)="go.emit(p.page - 1)">Precedente</button>
+      <button type="button" class="btn btn-sm" *ngFor="let n of pages"
+        [class.btn-primary]="n === p.page" [class.btn-outline-secondary]="n !== p.page"
+        (click)="go.emit(n)" [attr.aria-current]="n === p.page ? 'page' : null">{{ n }}</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="p.page >= p.last_page" (click)="go.emit(p.page + 1)">Successiva</button>
     </div>
   </nav>`,
 })
-export class PagerComponent { @Input() meta: any; @Output() go = new EventEmitter<number>(); get p() { return this.meta?.pagination; } }
+export class PagerComponent {
+  @Input() meta: any;
+  @Output() go = new EventEmitter<number>();
+  get p() { return this.meta?.pagination; }
+  get pages(): number[] {
+    const p = this.p;
+    if (!p?.last_page) { return []; }
+    const cur = +p.page || 1;
+    const last = +p.last_page || 1;
+    const window = 2;
+    const start = Math.max(1, cur - window);
+    const end = Math.min(last, cur + window);
+    const out: number[] = [];
+    for (let i = start; i <= end; i++) { out.push(i); }
+    if (out[0] !== 1) { out.unshift(1); }
+    if (out[out.length - 1] !== last) { out.push(last); }
+    return Array.from(new Set(out));
+  }
+}
 
 @Component({
   selector: 'ins-business-card', standalone: true, imports: [...COMMON, StarsComponent],

@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, ViewChild } from '@angular/core';
+﻿import { Component, ElementRef, HostListener, OnDestroy, ViewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subscription, filter, interval, startWith, switchMap, of, catchError } from 'rxjs';
 import { LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
@@ -8,6 +8,7 @@ import { AuthService } from '../core/auth.service';
 import { ApiService } from '../core/api.service';
 import { SiteSettings } from '../core/site-settings.service';
 import { ThemeService } from '../core/theme.service';
+import { Title } from '@angular/platform-browser';
 
 type NavItem = {
   key: string;
@@ -260,6 +261,7 @@ export class AdminShellComponent implements OnDestroy {
     private api: ApiService,
     private router: Router,
     private settings: SiteSettings,
+    private title: Title,
   ) {
     this.name = settings.get('site.name', 'BizWeek');
     this.logo = settings.get('brand.logo_admin', '') || settings.get('brand.logo', '');
@@ -416,8 +418,10 @@ export class AdminShellComponent implements OnDestroy {
       const key = url.split('/')[3];
       const r = this.resources.find(x => x.key === key);
       this.pageTitle = r?.label || 'Archivi';
+      this.title.setTitle(this.pageTitle + (this.settings.get<string>('seo.admin_title_suffix', ' | BizWeek Admin') || ''));
       return;
     }
     this.pageTitle = this.titles[url] || 'Backoffice';
+    this.title.setTitle(this.pageTitle + (this.settings.get<string>('seo.admin_title_suffix', ' | BizWeek Admin') || ''));
   }
 }

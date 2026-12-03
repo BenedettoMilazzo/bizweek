@@ -28,8 +28,13 @@ class BusinessService
     ) {}
 
     /** Registrazione di una nuova attivita' con il titolare, la sede principale e la categoria principale. */
-    public function register(User $owner, array $data): Business
+    public function register(User $owner, array $data, bool $skipLimit = false): Business
     {
+        if (! $skipLimit) {
+            $this->assertCanCreateBusiness($owner);
+        }
+        // un cliente che registra la propria attivita' passa al livello "user"
+        app(\App\Services\Access\AccountLevelService::class)->promoteToUser($owner);
         return DB::transaction(function () use ($owner, $data) {
             $loc = $data['location'];
             $city = \App\Models\Municipality::findOrFail($loc['municipality_id']);
@@ -64,6 +69,32 @@ class BusinessService
             $this->audit->log('business.created', $business, [], ['name' => $business->name], $business->id);
             return $business->fresh();
         });
+    }
+
+
+    /**
+     * Prima attivita' sempre consentita. Le successive solo se il piano di un'attivita'
+     * gia' posseduta ha account.businesses.max maggiore del numero attuale (-1 = illimitato).
+     * Nei piani predefiniti (FREE, BUSINESS, PREMIUM, PRO) il limite e' 1.
+     */
+    public function assertCanCreateBusiness(User $owner): void
+    {
+        $owned = $owner->businesses()->pluck('businesses.id');
+        $count = $owned->count();
+        if ($count === 0) {
+            return;
+        }
+        $max = 1;
+        foreach (\App\Models\Business::whereIn('id', $owned)->get() as $b) {
+            $limit = $this->gate->limit($b, 'account.businesses.max');
+            if ($limit === -1) {
+                return;
+            }
+            $max = max($max, $limit);
+        }
+        if ($count >= $max) {
+            throw new ApiException('BUSINESS_LIMIT_REACHED', 'Il tuo piano non consente di registrare un\'altra attivita\'', 403, ['feature' => 'account.businesses.max', 'limit' => $max, 'current' => $count]);
+        }
     }
 
     public function profile(Business $b): array

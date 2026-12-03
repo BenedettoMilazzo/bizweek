@@ -1,13 +1,17 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { adminGuard, authGuard, businessGuard, customerGuard } from './core/guards';
+import { adminGuard, authGuard, businessGuard, customerGuard, sectionGuard } from './core/guards';
 
 const pub = () => import('./pages/public/catalog.component');
 const auth = () => import('./pages/public/auth-pages.component');
+const errors = () => import('./pages/errors/error-pages.component');
 
 const routes: Routes = [
   // ---------- editor del sito (a tutto schermo)
   { path: 'builder/:siteId/:pageId', canActivate: [businessGuard], loadComponent: () => import('./pages/builder/builder.component').then(m => m.BuilderComponent), title: 'Editor sito | BizWeek' },
+
+  // Errori area (fuori dallo shell: evita conflitti di render con la sidebar)
+  { path: 'area/errore/:code', canActivate: [authGuard], loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { variant: 'area' }, title: 'Errore | Area' },
 
   // ---------- area aziendale
   {
@@ -40,6 +44,7 @@ const routes: Routes = [
           { path: 'sito/:tab', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
         ] },
       ] },
+      { path: '**', redirectTo: '/area/errore/404' },
     ],
   },
 
@@ -50,26 +55,28 @@ const routes: Routes = [
   {
     path: 'admin', loadComponent: () => import('./layout/admin-shell.component').then(m => m.AdminShellComponent), canActivate: [adminGuard],
     children: [
-      { path: '', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminDashboardComponent), title: 'Admin | BizWeek' },
-      { path: 'attivita', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminBusinessesComponent), title: 'Attivita\' | Admin' },
+      { path: 'errore/:code', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { variant: 'panel' }, title: 'Errore | Admin' },
+      { path: '', canActivate: [sectionGuard], data: { perm: 'admin.dashboard.view' }, loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminDashboardComponent), title: 'Admin | BizWeek' },
+      { path: 'attivita', canActivate: [sectionGuard], data: { perm: 'admin.businesses.manage' }, loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminBusinessesComponent), title: 'Attivita\' | Admin' },
       { path: 'moderazione', pathMatch: 'full', redirectTo: 'moderazione/recensioni' },
       { path: 'moderazione/segnalazioni', pathMatch: 'full', redirectTo: 'moderazione/ticket' },
-      { path: 'moderazione/recensioni', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminModerationComponent), data: { mode: 'reviews' }, title: 'Recensioni | Admin' },
-      { path: 'moderazione/ticket', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminModerationComponent), data: { mode: 'reports' }, title: 'Ticket | Admin' },
-      { path: 'siti', loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminWebsitesComponent), title: 'Siti | Admin' },
-      { path: 'categorie', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminArchiveComponent), data: { resource: 'categories' }, title: 'Categorie | Admin' },
+      { path: 'moderazione/recensioni', canActivate: [sectionGuard], loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminModerationComponent), data: { mode: 'reviews', perm: 'admin.moderation.manage' }, title: 'Recensioni | Admin' },
+      { path: 'moderazione/ticket', canActivate: [sectionGuard], loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminModerationComponent), data: { mode: 'reports', perm: 'admin.moderation.manage' }, title: 'Ticket | Admin' },
+      { path: 'siti', canActivate: [sectionGuard], data: { perm: 'admin.content.manage' }, loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminWebsitesComponent), title: 'Siti | Admin' },
+      { path: 'categorie', canActivate: [sectionGuard], loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminArchiveComponent), data: { resource: 'categories', perm: 'admin.catalog.manage' }, title: 'Categorie | Admin' },
       { path: 'archivi/tags', pathMatch: 'full', redirectTo: 'categorie' },
-      { path: 'archivi/:resource', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminArchiveComponent), title: 'Archivi | Admin' },
-      { path: 'piani', loadComponent: () => import('./pages/admin/admin-plans.component').then(m => m.AdminPlansComponent), title: 'Piani | Admin' },
-      { path: 'abbonamenti', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminBillingComponent), data: { mode: 'sub' }, title: 'Abbonamenti | Admin' },
+      { path: 'archivi/:resource', canActivate: [sectionGuard], data: { perm: ['admin.content.manage', 'admin.billing.manage', 'admin.catalog.manage'] }, loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminArchiveComponent), title: 'Archivi | Admin' },
+      { path: 'piani', canActivate: [sectionGuard], data: { perm: ['admin.plans.manage', 'admin.billing.manage'] }, loadComponent: () => import('./pages/admin/admin-plans.component').then(m => m.AdminPlansComponent), title: 'Piani | Admin' },
+      { path: 'abbonamenti', canActivate: [sectionGuard], loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminBillingComponent), data: { mode: 'sub', perm: 'admin.billing.manage' }, title: 'Abbonamenti | Admin' },
       { path: 'pagamenti', pathMatch: 'full', redirectTo: 'abbonamenti' },
-      { path: 'statistiche', loadComponent: () => import('./pages/admin/admin-insights.component').then(m => m.AdminStatsComponent), title: 'Statistiche | Admin' },
-      { path: 'analytics', loadComponent: () => import('./pages/admin/admin-insights.component').then(m => m.AdminAnalyticsComponent), title: 'Analytics | Admin' },
+      { path: 'statistiche', canActivate: [sectionGuard], data: { perm: 'admin.dashboard.view' }, loadComponent: () => import('./pages/admin/admin-insights.component').then(m => m.AdminStatsComponent), title: 'Statistiche | Admin' },
+      { path: 'analytics', canActivate: [sectionGuard], data: { perm: ['admin.dashboard.view', 'admin.audit.view'] }, loadComponent: () => import('./pages/admin/admin-insights.component').then(m => m.AdminAnalyticsComponent), title: 'Analytics | Admin' },
       { path: 'fatture', pathMatch: 'full', redirectTo: 'abbonamenti' },
-      { path: 'utenti', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminUsersComponent), title: 'Utenti | Admin' },
-      { path: 'edit-home', loadComponent: () => import('./pages/admin/admin-edit-home.component').then(m => m.AdminEditHomeComponent), title: 'Edit home | Admin' },
-      { path: 'impostazioni', loadComponent: () => import('./pages/admin/admin-settings.component').then(m => m.AdminSettingsComponent), title: 'Impostazioni | Admin' },
-      { path: 'audit', loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminAuditComponent), title: 'Registro | Admin' },
+      { path: 'utenti', canActivate: [sectionGuard], data: { perm: 'admin.users.manage' }, loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminUsersComponent), title: 'Utenti | Admin' },
+      { path: 'edit-home', canActivate: [sectionGuard], data: { perm: 'admin.settings.manage' }, loadComponent: () => import('./pages/admin/admin-edit-home.component').then(m => m.AdminEditHomeComponent), title: 'Edit home | Admin' },
+      { path: 'impostazioni', canActivate: [sectionGuard], data: { perm: ['admin.settings.manage', 'admin.roles.manage'] }, loadComponent: () => import('./pages/admin/admin-settings.component').then(m => m.AdminSettingsComponent), title: 'Impostazioni | Admin' },
+      { path: 'audit', canActivate: [sectionGuard], data: { perm: 'admin.audit.view' }, loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminAuditComponent), title: 'Registro | Admin' },
+      { path: '**', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { code: 404, variant: 'panel' }, title: 'Pagina non trovata | Admin' },
     ],
   },
 
@@ -101,8 +108,10 @@ const routes: Routes = [
       { path: 'reimposta-password', loadComponent: () => auth().then(m => m.ResetComponent), title: 'Nuova password | BizWeek' },
       { path: 'verifica-email', loadComponent: () => auth().then(m => m.VerifyEmailComponent), title: 'Verifica email | BizWeek' },
       { path: 'inviti/:token', canActivate: [authGuard], loadComponent: () => import('./pages/area/new-business.component').then(m => m.InviteComponent) },
+      // Pagine errore dedicate (prima del catch-all :category/:place)
+      { path: 'errore/:code', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { variant: 'public' }, title: 'Errore | BizWeek' },
       { path: ':category/:place', loadComponent: () => pub().then(m => m.LandingComponent), title: 'Attivita\' locali | BizWeek' },
-      { path: '**', loadComponent: () => pub().then(m => m.NotFoundComponent), title: 'Pagina non trovata | BizWeek' },
+      { path: '**', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { code: 404, variant: 'public' }, title: 'Pagina non trovata | BizWeek' },
     ],
   },
 ];

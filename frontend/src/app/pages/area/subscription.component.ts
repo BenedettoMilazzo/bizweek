@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { COMMON, SHARED } from '../../shared/shared';
@@ -33,7 +33,7 @@ import { environment } from '../../../environments/environment';
           <h3 class="h5">{{ p.name }} <span class="badge text-bg-warning fs-8" *ngIf="p.highlight_label">{{ p.highlight_label }}</span></h3>
           <div class="fs-7 text-muted mb-2">{{ p.description }}</div>
           <div class="h3 mb-0">{{ price(p) | euro }}<span class="fs-7 text-muted">/{{ interval === 'month' ? 'mese' : 'anno' }} + IVA</span></div>
-          <ul class="list-unstyled fs-7 my-3 flex-grow-1"><li *ngFor="let f of p._top"><lucide-icon [name]="f.value === false ? 'x' : 'check'" [size]="14" [class.text-success]="f.value !== false" [class.text-muted]="f.value === false"></lucide-icon> {{ f.name }}<span *ngIf="f.type !== 'boolean'">: {{ f.value === -1 ? 'illimitato' : f.value }}</span></li></ul>
+          <ul class="list-unstyled fs-7 my-3 flex-grow-1"><li *ngFor="let f of p._top"><lucide-icon [name]="f.value === false ? 'x' : 'check'" [size]="14" [class.text-success]="f.value !== false" [class.text-muted]="f.value === false"></lucide-icon> {{ f.name }}<span *ngIf="f.type !== 'boolean'">: {{ (f.value === 0 || f.value === -1) ? 'illimitato' : f.value }}</span></li></ul>
           <button class="btn btn-outline-secondary" disabled *ngIf="p.code === cur.plan.code">Piano attuale</button>
           <button class="btn btn-accent" *ngIf="p.code !== cur.plan.code" (click)="choose(p)" [disabled]="busy || (!cur.payments_enabled && price(p) > 0)">{{ p.rank_level > cur.plan.rank_level ? 'Passa a ' + p.name : 'Scegli ' + p.name }}</button>
         </div></div></div>

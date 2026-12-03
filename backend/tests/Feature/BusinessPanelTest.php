@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\BusinessFeatureOverride;
+use App\Models\Category;
+use App\Models\Feature;
+use App\Models\Municipality;
+use App\Services\Billing\EntitlementService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -117,5 +122,36 @@ class BusinessPanelTest extends TestCase
         $this->assertNotEmpty($data);
         $this->assertArrayHasKey('code', $data[0]);
         $this->assertArrayHasKey('type', $data[0]);
+    }
+
+    public function test_user_cannot_create_second_business_unless_plan_allows(): void
+    {
+        $user = $this->makeUser([], 'user');
+        $payload = function (string $name): array {
+            return [
+                'name' => $name,
+                'short_description' => 'TEST QA',
+                'category_id' => Category::where('slug', 'ristoranti')->value('id'),
+                'location' => [
+                    'address_line' => 'Via Etnea', 'street_number' => '1',
+                    'municipality_id' => Municipality::where('slug', 'catania')->value('id'),
+                    'postal_code' => '95124',
+                ],
+            ];
+        };
+        $this->asUser($user)->postJson('/api/v1/businesses', $payload('TEST QA Prima'))->assertCreated();
+        $this->asUser($user)->postJson('/api/v1/businesses', $payload('TEST QA Seconda'))
+            ->assertStatus(403)->assertJsonPath('error.code', 'BUSINESS_LIMIT_REACHED');
+        $b = $user->businesses()->first();
+        BusinessFeatureOverride::create([
+            'business_id' => $b->id,
+            'feature_id' => Feature::where('code', 'account.businesses.max')->value('id'),
+            'value_int' => 2,
+            'reason' => 'TEST QA',
+        ]);
+        app(EntitlementService::class)->forget($b->id);
+        $this->asUser($user)->postJson('/api/v1/businesses', $payload('TEST QA Seconda ok'))->assertCreated();
+        $this->asUser($user)->postJson('/api/v1/businesses', $payload('TEST QA Terza'))
+            ->assertStatus(403)->assertJsonPath('error.code', 'BUSINESS_LIMIT_REACHED');
     }
 }

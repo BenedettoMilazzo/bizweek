@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { COMMON, SHARED } from '../../shared/shared';
 import { ApiService } from '../../core/api.service';
 import { SeoService } from '../../core/seo.service';
@@ -184,7 +184,7 @@ export class PricingComponent implements OnInit {
   visible(p: any) { return p.features.filter((f: any) => f.type !== 'enum' || f.value); }
   on(f: any) { return f.type === 'boolean' ? f.value : f.type === 'limit' ? f.value !== 0 : f.value && f.value !== 'none'; }
   label(f: any) {
-    if (f.type === 'limit') { return f.name + ': ' + (f.value === -1 ? 'illimitati' : f.value); }
+    if (f.type === 'limit') { return f.name + ': ' + ((f.value === 0 || f.value === -1) ? 'illimitati' : f.value); }
     if (f.type === 'enum') { return f.name + ': ' + f.value; }
     return f.name;
   }

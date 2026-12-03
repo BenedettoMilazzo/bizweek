@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { moveItemInArray } from '@angular/cdk/drag-drop';
 import { COMMON, SHARED } from '../../shared/shared';
@@ -42,7 +42,7 @@ export class AreaMediaComponent implements OnInit {
   load() {
     this.api.get<any[]>('/business/media').subscribe({ next: r => this.items = r, error: e => this.toast.error(apiError(e)) });
     this.api.get<any>('/business/profile').subscribe(p => { this.logoId = p.logo_media_id; this.coverId = p.cover_media_id; });
-    this.api.get<any>('/business/dashboard').subscribe(d => { const u = d.media_usage; const l = (v: number) => v === -1 ? 'illimitati' : v; this.usage = `foto ${u.images.used}/${l(u.images.limit)}, video ${u.videos.used}/${l(u.videos.limit)}`; });
+    this.api.get<any>('/business/dashboard').subscribe(d => { const u = d.media_usage; const l = (v: number) => (v === -1 || v === 0) ? 'illimitati' : v; this.usage = `foto ${u.images.used}/${l(u.images.limit)}, video ${u.videos.used}/${l(u.videos.limit)}`; });
   }
   upload(ev: Event) {
     const f = (ev.target as HTMLInputElement).files?.[0]; if (!f) { return; }

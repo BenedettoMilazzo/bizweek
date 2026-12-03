@@ -1,11 +1,17 @@
-import { Component, OnInit } from '@angular/core';
-import { Router } from '@angular/router';
+﻿import { Component, OnInit } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter } from 'rxjs';
+import { LUCIDE_ICONS, LucideIconProvider } from 'lucide-angular';
 import { COMMON } from '../shared/shared';
+import { ICONS } from '../shared/icons';
 import { AuthService, Membership } from '../core/auth.service';
 import { ApiService } from '../core/api.service';
+import { SiteSettings } from '../core/site-settings.service';
+import { Title } from '@angular/platform-browser';
 
 @Component({
   selector: 'ins-area-shell', standalone: true, imports: [...COMMON],
+  providers: [{ provide: LUCIDE_ICONS, multi: true, useValue: new LucideIconProvider(ICONS) }],
   styles: [`
     .side { width: 250px; min-height: 100vh; background: var(--ins-night); color: #C9CEDA; position: sticky; top: 0; flex-shrink: 0; }
     .side a.nav-link { color: #C9CEDA; border-radius: .5rem; padding: .5rem .75rem; display: flex; gap: .6rem; align-items: center; font-weight: 500; }
@@ -49,7 +55,7 @@ import { ApiService } from '../core/api.service';
         <ng-template #businessNav>
         <a class="nav-link" routerLink="/area" [routerLinkActiveOptions]="{exact:true}" routerLinkActive="active"><lucide-icon name="layout-dashboard" [size]="18"></lucide-icon>Dashboard</a>
         <div class="grp">Scheda</div>
-        <a class="nav-link" routerLink="/area/scheda" routerLinkActive="active"><lucide-icon name="store" [size]="18"></lucide-icon>Dati attivita'</a>
+        <a class="nav-link" routerLink="/area/scheda" routerLinkActive="active"><lucide-icon name="store" [size]="18"></lucide-icon>Dati attività</a>
         <a class="nav-link" routerLink="/area/contatti-orari" routerLinkActive="active"><lucide-icon name="clock" [size]="18"></lucide-icon>Contatti e orari</a>
         <a class="nav-link" routerLink="/area/sedi" routerLinkActive="active"><lucide-icon name="map-pin" [size]="18"></lucide-icon>Sedi</a>
         <a class="nav-link" routerLink="/area/catalogo" routerLinkActive="active"><lucide-icon name="package" [size]="18"></lucide-icon>Servizi e prodotti</a>
@@ -77,8 +83,14 @@ import { ApiService } from '../core/api.service';
 export class AreaShellComponent implements OnInit {
   menu = false; plan = '';
   get isOnboardingUser(): boolean { return !this.auth.isCustomer && (!(this.auth.user?.businesses?.length) || !this.plan); }
-  constructor(public auth: AuthService, private api: ApiService, private router: Router) {}
-  ngOnInit() { this.auth.business$.subscribe(b => { if (b && this.auth.isBrowser) { this.api.get<any>('/subscription/current').subscribe({ next: s => this.plan = s.plan.code, error: () => this.plan = '' }); } }); }
+  constructor(public auth: AuthService, private api: ApiService, private router: Router, private settings: SiteSettings, private title: Title) {}
+  ngOnInit() { this.syncDocumentTitle(); this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => this.syncDocumentTitle()); this.auth.business$.subscribe(b => { if (b && this.auth.isBrowser) { this.api.get<any>('/subscription/current').subscribe({ next: s => this.plan = s.plan.code, error: () => this.plan = '' }); } }); }
+  private syncDocumentTitle() {
+    const route = this.router.url.split('?')[0];
+    if (/\/errore\/(403|404|500)(?:\/|$)/.test(route)) { return; }
+    const page = route === '/area' ? 'Dashboard' : (route.split('/').pop() || 'Area').replace(/-/g, ' ');
+    this.title.setTitle(page.charAt(0).toUpperCase() + page.slice(1) + (this.settings.get<string>('seo.admin_title_suffix', ' | BizWeek Admin') || ''));
+  }
   switch(id: string) {
     const b = this.auth.user?.businesses?.find((x: Membership) => String(x.id) === String(id)) || null;
     this.auth.selectBusiness(b);

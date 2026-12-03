@@ -20,7 +20,7 @@ class BusinessInvitationNotification extends Notification
     public function toMail($notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Invito a gestire '.$this->businessName.' su Insegna')
+            ->subject('Invito a gestire '.$this->businessName.' su BizWeek')
             ->line('Sei stato invitato a collaborare alla gestione di "'.$this->businessName.'".')
             ->action('Accetta l\'invito', rtrim(config('app.frontend_url'), '/').'/inviti/'.$this->token)
             ->line('L\'invito scade tra 7 giorni.');

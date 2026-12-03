@@ -44,6 +44,8 @@ class BusinessAreaController extends Controller
             'media_usage' => $this->media->usage($b),
             'catalog_usage' => ['used' => $this->catalog->count($b), 'limit' => $this->entitlements->features($b)['catalog.items.max'] ?? 0],
             'locations_usage' => ['used' => BusinessLocation::where('business_id', $b->id)->count(), 'limit' => $this->entitlements->features($b)['listing.locations.max'] ?? 0],
+            // messaggi, ordini, prenotazioni, follower e coupon della propria attivita'
+            'engagement' => app(\App\Services\Engagement\InsightsService::class)->businessSummary($b),
         ]);
     }
 

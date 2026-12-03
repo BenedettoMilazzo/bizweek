@@ -56,8 +56,9 @@ class SettingsTest extends TestCase
         // registro: solo chiavi
         $log = \App\Models\AuditLog::where('action', 'admin.settings.updated')->latest('id')->get();
         $this->assertStringNotContainsString('smtp-TEST-QA', $log->toJson());
-        // admin senza permesso impostazioni
-        $admin = $this->makeUser([], 'admin');
+        // editor con la voce "Impostazioni" limitata dall'admin
+        $admin = $this->makeUser([], 'editor');
+        foreach (['impostazioni', 'edit-home'] as $k) { \Illuminate\Support\Facades\DB::table('role_section_access')->insert(['role_id' => \App\Models\Role::where('name', 'editor')->value('id'), 'section_key' => $k, 'enabled' => 0]); }
         $this->asUser($admin)->getJson('/api/v1/admin/settings')->assertStatus(403);
         $this->putJson('/api/v1/admin/settings', ['values' => ['site.name' => 'X']])->assertStatus(403);
     }
@@ -165,25 +166,32 @@ class SettingsTest extends TestCase
         $roles = $this->asUser($super)->postJson('/api/v1/admin/roles', ['label' => 'TEST QA Moderatore', 'permissions' => ['admin.moderation.manage']])->assertCreated()->json('data');
         $role = collect($roles)->firstWhere('label', 'TEST QA Moderatore');
         $this->assertSame(['admin.moderation.manage'], $role['permissions']);
+        // i ruoli personalizzati (assegnati a livello dati: l'API assegna solo admin/editor/user/customer) valgono come editor
         $mod = $this->makeUser();
-        $this->putJson('/api/v1/admin/users/'.$mod->id, ['platform_roles' => [$role['name']]])->assertOk();
+        $mod->roles()->attach($role['id'], ['created_at' => now()]);
+        $this->putJson('/api/v1/admin/users/'.$mod->id, ['platform_roles' => [$role['name']]])->assertStatus(422);
         $this->asUser($mod)->getJson('/api/v1/admin/reviews')->assertOk();
         $this->asUser($mod)->getJson('/api/v1/admin/users')->assertStatus(403);
         $this->asUser($mod)->getJson('/api/v1/admin/categories')->assertStatus(403);
-        $this->asUser($mod)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.platform_permissions', ['admin.moderation.manage']);
+        $this->asUser($mod)->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.platform_permissions', ['admin.moderation.manage'])
+            ->assertJsonPath('data.access_level', 'editor')->assertJsonPath('data.admin_sections', ['recensioni', 'ticket', 'siti']);
         // il ruolo assegnato non si elimina; i ruoli di sistema mai
         $this->asUser($super)->deleteJson('/api/v1/admin/roles/'.$role['id'])->assertStatus(409)->assertJsonPath('error.code', 'ROLE_IN_USE');
         $adminRole = collect($roles)->firstWhere('name', 'admin');
+        $this->assertTrue($adminRole['locked']);
         $this->deleteJson('/api/v1/admin/roles/'.$adminRole['id'])->assertStatus(409)->assertJsonPath('error.code', 'ROLE_SYSTEM');
-        // matrice: togliere un permesso all'admin ha effetto
-        $admin = $this->makeUser([], 'admin');
-        $this->asUser($admin)->getJson('/api/v1/admin/audit-logs')->assertOk();
-        $perms = array_values(array_diff($adminRole['permissions'], ['admin.audit.view']));
-        $this->asUser($super)->putJson('/api/v1/admin/roles/'.$adminRole['id'], ['permissions' => $perms])->assertOk();
-        $this->asUser($admin)->getJson('/api/v1/admin/audit-logs')->assertStatus(403);
+        // l'admin ha sempre tutti i permessi: la sua matrice e' bloccata
+        $this->putJson('/api/v1/admin/roles/'.$adminRole['id'], ['permissions' => []])->assertStatus(409)->assertJsonPath('error.code', 'ROLE_LOCKED');
+        // matrice: togliere un permesso all'editor ha effetto
+        $editorRole = collect($roles)->firstWhere('name', 'editor');
+        $editor = $this->makeUser([], 'editor');
+        $this->asUser($editor)->getJson('/api/v1/admin/audit-logs')->assertOk();
+        $perms = array_values(array_diff($editorRole['permissions'], ['admin.audit.view']));
+        $this->asUser($super)->putJson('/api/v1/admin/roles/'.$editorRole['id'], ['permissions' => $perms])->assertOk();
+        $this->asUser($editor)->getJson('/api/v1/admin/audit-logs')->assertStatus(403);
         // utenti staff: creazione ed eliminazione
         Notification::fake();
-        $u = $this->asUser($super)->postJson('/api/v1/admin/users', ['first_name' => 'TEST', 'last_name' => 'QA Staff', 'email' => 'qa-staff@insegna.test', 'platform_roles' => [$role['name']], 'send_invite' => true])->assertCreated()->json('data');
+        $u = $this->asUser($super)->postJson('/api/v1/admin/users', ['first_name' => 'TEST', 'last_name' => 'QA Staff', 'email' => 'qa-staff@insegna.test', 'platform_roles' => ['editor'], 'send_invite' => true])->assertCreated()->json('data');
         Notification::assertSentTo(User::find($u['id']), \Illuminate\Auth\Notifications\ResetPassword::class);
         $this->deleteJson('/api/v1/admin/users/'.$super->id)->assertStatus(409);
         $this->deleteJson('/api/v1/admin/users/'.$u['id'])->assertOk();

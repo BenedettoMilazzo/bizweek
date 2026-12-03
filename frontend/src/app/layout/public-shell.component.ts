@@ -1,4 +1,4 @@
-import { Component, OnDestroy } from '@angular/core';
+﻿import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
@@ -17,7 +17,7 @@ type FooterItem = { type: string; label: string; url: string; icon: string; exte
 type FooterCol = { title: string; items: FooterItem[] };
 
 const DEFAULT_NAV: NavLink[] = [
-  { label: "Attivita'", url: '/attivita', visible: true, external: false },
+  { label: 'Attività', url: '/attivita', visible: true, external: false },
   { label: 'Categorie', url: '/categorie', visible: true, external: false },
   { label: 'Prezzi', url: '/prezzi', visible: true, external: false },
   { label: 'Contatti', url: '/contatti', visible: true, external: false },
@@ -236,7 +236,7 @@ const DEFAULT_NAV: NavLink[] = [
     }
   `],
   template: `
-  <div *ngIf="maintenance && auth.isAdmin" class="bg-warning text-dark text-center fs-7 py-1 fw-semibold">Modalita' manutenzione attiva: i visitatori vedono la pagina di manutenzione.</div>
+  <div *ngIf="maintenance && auth.isAdmin" class="bg-warning text-dark text-center fs-7 py-1 fw-semibold">Modalità manutenzione attiva: i visitatori vedono la pagina di manutenzione.</div>
 
   <div class="utility-topbar" *ngIf="topbarEnabled && !blocked">
     <div class="container inner d-flex align-items-center justify-content-between gap-2 gap-md-3">
@@ -270,7 +270,7 @@ const DEFAULT_NAV: NavLink[] = [
       <form class="mini-search flex-grow-1 d-none d-md-flex mx-lg-3" (ngSubmit)="search()" *ngIf="!blocked">
         <div class="input-group">
           <span class="input-group-text"><lucide-icon name="search" [size]="16"></lucide-icon></span>
-          <input class="form-control" name="q" [(ngModel)]="q" placeholder="Cerca attivita', servizi, citta'..." aria-label="Cerca">
+          <input class="form-control" name="q" [(ngModel)]="q" placeholder="Cerca attività, servizi, città..." aria-label="Cerca">
         </div>
       </form>
       <nav class="ms-auto nav-actions d-flex align-items-center gap-1 gap-lg-2">
@@ -282,7 +282,7 @@ const DEFAULT_NAV: NavLink[] = [
         </div>
         <ng-container *ngIf="auth.user$ | async as u; else guest">
           <a *ngIf="auth.isAdmin" routerLink="/admin" class="btn btn-outline-secondary btn-sm">Backoffice</a>
-          <a routerLink="/area" class="btn btn-primary btn-sm"><lucide-icon name="layout-dashboard" [size]="16"></lucide-icon> Area attivita'</a>
+          <a routerLink="/area" class="btn btn-primary btn-sm"><lucide-icon name="layout-dashboard" [size]="16"></lucide-icon> Area attività</a>
         </ng-container>
         <ng-template #guest>
           <a routerLink="/accedi" class="btn btn-outline-secondary btn-sm d-none d-sm-inline-flex" *ngIf="showLogin">{{ loginLabel }}</a>

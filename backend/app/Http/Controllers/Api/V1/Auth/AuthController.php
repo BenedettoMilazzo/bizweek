@@ -23,6 +23,7 @@ class AuthController extends Controller
             'terms_accepted' => 'accepted',
             'marketing_consent' => 'boolean',
             'device_name' => 'nullable|string|max:100',
+            'account_type' => 'nullable|in:customer,user',
         ]);
         $res = $this->auth->register($data);
         return ApiResponse::created(['user' => $this->auth->profile($res['user']), 'token' => $res['token']]);

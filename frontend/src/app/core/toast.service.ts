@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+﻿import { Injectable } from '@angular/core';
 import { ToastrService } from 'ngx-toastr';
 
 /** Wrapper su ngx-toastr: API stabile (ok / error / show) usata in tutto il pannello. */

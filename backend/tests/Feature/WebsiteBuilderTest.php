@@ -174,4 +174,30 @@ class WebsiteBuilderTest extends TestCase
         $this->assertSame($b->name, collect($ds)->firstWhere('source', 'business.name')['value']);
         $this->getJson('/api/v1/builder/schema')->assertOk()->assertJsonPath('$id', 'https://schemas.insegna.site/builder/v1/site.schema.json');
     }
+
+    public function test_builder_writes_blocked_on_free_and_business_allowed_on_premium_and_pro(): void
+    {
+        foreach (['FREE', 'BUSINESS'] as $code) {
+            $o = $this->makeUser([], 'user');
+            $b = $this->makeBusiness($o, $code);
+            $this->asMember($o, $b)->postJson('/api/v1/websites', ['slug' => 'test-qa-'.strtolower($code)])
+                ->assertStatus(402)->assertJsonPath('error.code', 'FEATURE_NOT_INCLUDED')->assertJsonPath('error.details.feature', 'builder.enabled');
+        }
+        foreach (['PREMIUM', 'PRO'] as $code) {
+            $o = $this->makeUser([], 'user');
+            $b = $this->makeBusiness($o, $code);
+            $site = $this->asMember($o, $b)->postJson('/api/v1/websites', ['slug' => 'test-qa-ok-'.strtolower($code)])
+                ->assertCreated()->json('data');
+            $this->putJson('/api/v1/websites/'.$site['id'], ['name' => 'TEST QA sito '.$code])->assertOk();
+            $this->postJson('/api/v1/websites/'.$site['id'].'/publish')->assertOk();
+        }
+        // dopo un downgrade a FREE le modifiche e la pubblicazione sono bloccate
+        $o = $this->makeUser([], 'user');
+        $b = $this->makeBusiness($o, 'PREMIUM');
+        $site = $this->asMember($o, $b)->postJson('/api/v1/websites', ['slug' => 'test-qa-downgrade'])->assertCreated()->json('data');
+        $this->setPlan($b, 'FREE');
+        $this->asMember($o, $b)->putJson('/api/v1/websites/'.$site['id'], ['name' => 'TEST QA no'])->assertStatus(402);
+        $this->postJson('/api/v1/websites/'.$site['id'].'/publish')->assertStatus(402);
+        $this->getJson('/api/v1/websites/'.$site['id'])->assertOk(); // la lettura resta disponibile
+    }
 }

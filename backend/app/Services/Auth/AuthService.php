@@ -33,6 +33,8 @@ class AuthService
                 'terms_accepted_at' => now(),
                 'marketing_consent_at' => ! empty($data['marketing_consent']) ? now() : null,
             ]);
+            // livello di accesso scelto in registrazione: cliente (default) oppure titolare di attivita'
+            app(\App\Services\Access\AccountLevelService::class)->assign($user, ($data['account_type'] ?? 'customer') === 'user' ? 'user' : 'customer');
             event(new Registered($user)); // invia la mail di verifica (in sviluppo MAIL_MAILER=log)
             return $user;
         });
@@ -139,6 +141,8 @@ class AuthService
             'locale' => $user->locale,
             'email_verified' => $user->hasVerifiedEmail(),
             'platform_roles' => $user->roles->pluck('name'),
+            'access_level' => $user->accessLevel(),
+            'admin_sections' => app(\App\Services\Access\SectionAccessService::class)->allowed($user),
             'two_factor_enabled' => $this->twoFactor->enabled($user),
             'platform_permissions' => $user->isPlatformAdmin() ? $user->platformPermissions() : [],
             'businesses' => $memberships->filter(fn ($m) => $m->business)->map(fn ($m) => [

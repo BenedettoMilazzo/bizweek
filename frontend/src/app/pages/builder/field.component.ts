@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
+﻿import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { COMMON } from '../../shared/shared';
 import { clone, defaultsFor, label, nid, refName, resolve, richFromText, richToText } from './schema.util';

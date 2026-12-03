@@ -107,8 +107,17 @@ class SubscriptionService
         ];
         $w = [];
         foreach ($usage as $code => $used) {
-            $limit = $vals[$code] ?? 0;
-            if ($limit !== -1 && $used > $limit) { $w[] = ['feature' => $code, 'used' => $used, 'limit' => $limit, 'message' => 'Gli elementi oltre il limite restano salvati ma non saranno visibili']; }
+            if (! array_key_exists($code, $vals)) {
+                continue; // feature non nel piano target: gestita altrove
+            }
+            $limit = (int) $vals[$code];
+            // 0 / -1 = illimitato
+            if ($limit === 0 || $limit === -1) {
+                continue;
+            }
+            if ($used > $limit) {
+                $w[] = ['feature' => $code, 'used' => $used, 'limit' => $limit, 'message' => 'Gli elementi oltre il limite restano salvati ma non saranno visibili'];
+            }
         }
         if (! ($vals['builder.enabled'] ?? false) && \App\Models\Website::where('business_id', $b->id)->where('status', 'published')->exists()) {
             $w[] = ['feature' => 'builder.enabled', 'message' => 'Il sito web restera\' salvato ma non sara\' raggiungibile online'];

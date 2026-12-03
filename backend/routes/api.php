@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\V1\Auth\AccountController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Business\BusinessAreaController as BA;
 use App\Http\Controllers\Api\V1\Business\BusinessesController;
+use App\Http\Controllers\Api\V1\Business\EngagementController as EN;
+use App\Http\Controllers\Api\V1\Customer\CustomerAreaController as CA;
 use App\Http\Controllers\Api\V1\Public\DirectoryController as Dir;
 use App\Http\Controllers\Api\V1\Public\NewsletterController;
 use Illuminate\Support\Facades\Route;
@@ -66,6 +68,8 @@ Route::prefix('v1')->group(function () {
         Route::post('businesses/{slug}/reviews', [Dir::class, 'submitReview'])->middleware(['auth:sanctum', 'throttle:5,60', 'recaptcha:review']);
         Route::post('businesses/{slug}/events', [Dir::class, 'event'])->middleware('throttle:120,1');
         Route::post('businesses/{slug}/messages', [Dir::class, 'submitMessage'])->middleware(['throttle:8,60', 'recaptcha:contact']);
+        Route::get('businesses/{slug}/booking-availability', [Dir::class, 'bookingAvailability']);
+        Route::post('businesses/{slug}/bookings', [Dir::class, 'submitBooking'])->middleware('throttle:8,60');
         Route::post('reports', [Dir::class, 'report'])->middleware(['throttle:10,60', 'recaptcha:report']);
         Route::get('locations/regions', [Dir::class, 'regions']);
         Route::get('locations/regions/{slug}/provinces', [Dir::class, 'provinces']);
@@ -91,10 +95,13 @@ Route::prefix('v1')->group(function () {
             Route::post('businesses/{id}/submit', [BusinessesController::class, 'submit'])->middleware('perm:business.publication.manage');
             Route::post('businesses/{id}/unpublish', [BusinessesController::class, 'unpublish'])->middleware('perm:business.publication.manage');
             Route::get('businesses/{id}/revisions', [BusinessesController::class, 'revisions']);
-            Route::get('businesses/{id}/members', [BusinessesController::class, 'members']);
-            Route::post('businesses/{id}/invitations', [BusinessesController::class, 'invite'])->middleware('perm:business.members.manage');
-            Route::put('businesses/{id}/members/{userId}', [BusinessesController::class, 'updateMember'])->middleware('perm:business.members.manage');
-            Route::delete('businesses/{id}/members/{userId}', [BusinessesController::class, 'removeMember'])->middleware('perm:business.members.manage');
+            // team dell'attivita': solo staff di piattaforma (admin/editor). Il livello user non elenca ne' gestisce i membri.
+            Route::middleware('level:admin,editor')->group(function () {
+                Route::get('businesses/{id}/members', [BusinessesController::class, 'members']);
+                Route::post('businesses/{id}/invitations', [BusinessesController::class, 'invite'])->middleware('perm:business.members.manage');
+                Route::put('businesses/{id}/members/{userId}', [BusinessesController::class, 'updateMember'])->middleware('perm:business.members.manage');
+                Route::delete('businesses/{id}/members/{userId}', [BusinessesController::class, 'removeMember'])->middleware('perm:business.members.manage');
+            });
 
             Route::prefix('business')->group(function () {
                 Route::get('dashboard', [BA::class, 'dashboard']);
@@ -152,8 +159,64 @@ Route::prefix('v1')->group(function () {
                     Route::get('statistics/timeseries', [BA::class, 'statsTimeseries']);
                     Route::get('statistics/export', [BA::class, 'statsExport']);
                 });
+
+                // ---- livello "user": dati della propria attivita' (membership verificata da "tenant")
+                Route::get('engagement/summary', [EN::class, 'summary']);
+                Route::get('analytics', [EN::class, 'analytics'])->middleware('perm:business.stats.view');
+
+                Route::middleware('perm:business.messages.manage')->group(function () {
+                    Route::get('messages', [EN::class, 'messages']);
+                    Route::get('messages/{messageId}', [EN::class, 'message'])->whereNumber('messageId');
+                    Route::put('messages/{messageId}', [EN::class, 'updateMessage'])->whereNumber('messageId');
+                    Route::post('messages/{messageId}/replies', [EN::class, 'replyMessage'])->whereNumber('messageId');
+                });
+                Route::middleware('perm:business.orders.manage')->group(function () {
+                    Route::get('orders', [EN::class, 'orders']);
+                    Route::get('orders/{orderId}', [EN::class, 'order'])->whereNumber('orderId');
+                    Route::put('orders/{orderId}/status', [EN::class, 'updateOrderStatus'])->whereNumber('orderId');
+                });
+                Route::middleware('perm:business.bookings.manage')->group(function () {
+                    Route::get('bookings/settings', [EN::class, 'bookingSettings']);
+                    Route::put('bookings/settings', [EN::class, 'updateBookingSettings']);
+                    Route::get('bookings', [EN::class, 'bookings']);
+                    Route::post('bookings', [EN::class, 'storeBooking']);
+                    Route::put('bookings/{bookingId}', [EN::class, 'updateBooking'])->whereNumber('bookingId');
+                    Route::delete('bookings/{bookingId}', [EN::class, 'destroyBooking'])->whereNumber('bookingId');
+                });
+                Route::middleware('perm:business.coupons.manage')->group(function () {
+                    Route::get('coupons', [EN::class, 'coupons']);
+                    Route::post('coupons', [EN::class, 'storeCoupon']);
+                    Route::put('coupons/{couponId}', [EN::class, 'updateCoupon'])->whereNumber('couponId');
+                    Route::delete('coupons/{couponId}', [EN::class, 'destroyCoupon'])->whereNumber('couponId');
+                });
+                Route::get('updates', [EN::class, 'updates']);
+                Route::middleware('perm:business.updates.publish')->group(function () {
+                    Route::post('updates', [EN::class, 'storeUpdate']);
+                    Route::delete('updates/{updateId}', [EN::class, 'destroyUpdate'])->whereNumber('updateId');
+                });
             });
         });
+    });
+
+    // ---------- area riservata del cliente (livello "customer"): solo dati dell'utente autenticato ----------
+    Route::prefix('me')->middleware(['auth:sanctum', 'level:customer'])->group(function () {
+        Route::get('dashboard', [CA::class, 'dashboard']);
+        Route::get('statistics', [CA::class, 'statistics']);
+        Route::get('analytics', [CA::class, 'analytics']);
+        Route::get('follows', [CA::class, 'follows']);
+        Route::post('follows', [CA::class, 'follow'])->middleware('throttle:60,1');
+        Route::get('follows/status', [CA::class, 'followStatus']);
+        Route::put('follows/{businessId}', [CA::class, 'updateFollow'])->whereNumber('businessId');
+        Route::delete('follows/{businessId}', [CA::class, 'unfollow'])->whereNumber('businessId');
+        Route::get('updates', [CA::class, 'updates']);
+        Route::get('coupons', [CA::class, 'coupons']);
+        Route::get('messages', [CA::class, 'messages']);
+        Route::get('messages/{messageId}', [CA::class, 'message'])->whereNumber('messageId');
+        Route::post('messages/{messageId}/replies', [CA::class, 'replyMessage'])->whereNumber('messageId')->middleware('throttle:20,1');
+        Route::get('orders', [CA::class, 'orders']);
+        Route::post('orders', [CA::class, 'placeOrder'])->middleware('throttle:10,1');
+        Route::get('orders/{orderId}', [CA::class, 'order'])->whereNumber('orderId');
+        Route::post('orders/{orderId}/cancel', [CA::class, 'cancelOrder'])->whereNumber('orderId');
     });
 
     require __DIR__.'/api_builder.php';

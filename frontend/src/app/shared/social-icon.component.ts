@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+﻿import { Component, Input } from '@angular/core';
 import { NgIf } from '@angular/common';
 
 /** Brand SVG icons for social networks (Lucide has no brand glyphs). */

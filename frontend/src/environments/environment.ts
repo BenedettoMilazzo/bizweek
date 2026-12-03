@@ -1,4 +1,4 @@
-// Configurazione di sviluppo. In produzione viene sostituito da environment.prod.ts (angular.json fileReplacements).
+﻿// Configurazione di sviluppo. In produzione viene sostituito da environment.prod.ts (angular.json fileReplacements).
 // Nel browser le API usano URL relativi /api/v1 inoltrati al backend :8000 da proxy.conf.json.
 export const environment = {
   production: false,

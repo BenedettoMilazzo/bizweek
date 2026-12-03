@@ -45,10 +45,18 @@ class WebsitesController extends Controller
     private function present(Website $s): array
     {
         $base = config('insegna.sites_base_domain');
+        $siteSettings = $s->settings['site'] ?? [];
+        // FTP: esponi solo password_set, mai la password cifrata
+        unset($siteSettings['ftp']);
+        $ftp = $this->sites->presentFtp($s);
+        if ($ftp) {
+            $siteSettings['ftp'] = $ftp;
+        }
         return $s->only(['id', 'uuid', 'name', 'slug', 'status', 'schema_version', 'published_at', 'draft_updated_at', 'created_at']) + [
             'template_code' => $s->template?->code,
             'theme' => Doc::objectify($s->settings['theme'] ?? WebsiteService::DEFAULT_THEME, 'theme'),
-            'site_settings' => Doc::objectify($s->settings['site'] ?? [], 'settings'),
+            'site_settings' => Doc::objectify($siteSettings, 'settings'),
+            'ftp' => $ftp,
             'subdomain_url' => 'https://'.$s->slug.'.'.$base,
             'local_url' => url('/sites/'.$s->slug),
             'public_url' => $this->public->canonicalBase($s),
@@ -235,6 +243,31 @@ class WebsitesController extends Controller
         $s = $this->site($id);
         $v = $this->sites->publish($this->ctx->business(), $s, $data['note'] ?? null);
         return ApiResponse::ok(['version' => $v->only(['id', 'version_number', 'note', 'published_at', 'checksum']), 'website' => $this->present($s->fresh())]);
+    }
+
+    public function saveFtp(Request $r, int $id)
+    {
+        $data = $r->validate([
+            'host' => 'required|string|max:253',
+            'port' => 'sometimes|integer|min:1|max:65535',
+            'username' => 'required|string|max:191',
+            'password' => 'nullable|string|max:500',
+            'root_path' => 'sometimes|nullable|string|max:500',
+            'protocol' => 'sometimes|in:ftp,ftps,sftp',
+            'passive' => 'sometimes|boolean',
+        ]);
+        return ApiResponse::ok($this->sites->saveFtp($this->site($id), $data));
+    }
+
+    public function testFtp(int $id)
+    {
+        return ApiResponse::ok($this->sites->testFtp($this->site($id)));
+    }
+
+    public function publishFtp(int $id)
+    {
+        $s = $this->site($id);
+        return ApiResponse::ok($this->sites->publishToFtp($this->ctx->business(), $s));
     }
 
     public function unpublish(int $id)

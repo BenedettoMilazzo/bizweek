@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Esportazione client-side di righe tabellari in CSV / XLS / XLSX / PDF / stampa.
  * Usa SheetJS (xlsx) e jsPDF + autotable quando disponibili.
  */

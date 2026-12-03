@@ -1,4 +1,4 @@
-import { Injectable, Inject, Optional } from '@angular/core';
+﻿import { Injectable, Inject, Optional } from '@angular/core';
 import { RESPONSE } from '@nguniversal/express-engine/tokens';
 import { DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
@@ -16,7 +16,7 @@ export class SeoService {
   set(o: { title: string; description?: string; path?: string; image?: string | null; noindex?: boolean; jsonLd?: any; ogTitle?: string; ogDescription?: string; twitterTitle?: string; twitterDescription?: string }): void {
     // Impostazioni > SEO: suffisso, OG/Twitter, robots, canonical, keywords, JSON-LD
     const name = this.settings.get<string>('site.name', 'BizWeek');
-    const suffix = this.settings.get<string>('seo.default_title_suffix', '');
+    const suffix = this.settings.get<string>('seo.default_title_suffix', ' | BizWeek');
     const t = !suffix || o.title.includes(name) ? o.title : o.title + suffix;
     const desc = o.description || this.settings.get<string>('seo.default_description', 'Trova attivita\' locali in tutta Italia: orari, contatti, recensioni e siti web.');
     const noindex = o.noindex || this.settings.get('seo.indexing_enabled') === false;
@@ -32,7 +32,9 @@ export class SeoService {
     const robotsExtra = (this.settings.get<string>('seo.robots_extra') || '').trim();
     const keywords = this.settings.get<any>('seo.keywords');
     const keywordStr = Array.isArray(keywords) ? keywords.filter(Boolean).join(', ') : (typeof keywords === 'string' ? keywords : '');
-    o = { ...o, image: o.image || this.settings.get<string>('brand.og_image') || null };
+    const ogImage = o.image || this.settings.get<string>('seo.og_image') || this.settings.get<string>('brand.og_image') || null;
+    const twImage = this.settings.get<string>('seo.twitter_image') || ogImage;
+    o = { ...o, image: ogImage };
     this.title.setTitle(t);
     this.meta.updateTag({ name: 'description', content: desc });
     if (keywordStr) { this.meta.updateTag({ name: 'keywords', content: keywordStr }); } else { this.meta.removeTag("name='keywords'"); }
@@ -41,13 +43,13 @@ export class SeoService {
     this.meta.updateTag({ property: 'og:description', content: ogDesc });
     this.meta.updateTag({ property: 'og:type', content: ogType });
     if (ogLocale) { this.meta.updateTag({ property: 'og:locale', content: ogLocale }); } else { this.meta.removeTag("property='og:locale'"); }
-    if (o.image) { this.meta.updateTag({ property: 'og:image', content: o.image }); } else { this.meta.removeTag("property='og:image'"); }
+    if (ogImage) { this.meta.updateTag({ property: 'og:image', content: ogImage }); } else { this.meta.removeTag("property='og:image'"); }
     this.meta.updateTag({ name: 'twitter:card', content: twCard });
     this.meta.updateTag({ name: 'twitter:title', content: twTitle });
     this.meta.updateTag({ name: 'twitter:description', content: twDesc });
     if (twSite) { this.meta.updateTag({ name: 'twitter:site', content: twSite }); } else { this.meta.removeTag("name='twitter:site'"); }
     if (twCreator) { this.meta.updateTag({ name: 'twitter:creator', content: twCreator }); } else { this.meta.removeTag("name='twitter:creator'"); }
-    if (o.image) { this.meta.updateTag({ name: 'twitter:image', content: o.image }); } else { this.meta.removeTag("name='twitter:image'"); }
+    if (twImage) { this.meta.updateTag({ name: 'twitter:image', content: twImage }); } else { this.meta.removeTag("name='twitter:image'"); }
     const robots = noindex ? 'noindex,follow' : ('index,follow' + (robotsExtra ? ', ' + robotsExtra : ''));
     this.meta.updateTag({ name: 'robots', content: robots });
     let link = this.doc.head.querySelector('link[rel=canonical]') as HTMLLinkElement | null;

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { COMMON, SHARED } from '../../shared/shared';
 import { ApiService, apiError } from '../../core/api.service';
@@ -161,7 +161,7 @@ export class AreaDashboardComponent implements OnInit {
     const L: any = { short_description: ['Descrizione breve', '/area/scheda'], description: ['Descrizione completa', '/area/scheda'], logo: ['Logo', '/area/media'], cover: ['Immagine di copertina', '/area/media'], contacts: ['Contatti', '/area/contatti-orari'], opening_hours: ['Orari', '/area/contatti-orari'], gallery: ['Galleria foto', '/area/media'], services: ['Servizi o prodotti', '/area/catalogo'] };
     return Object.entries(this.d.completion.checks).map(([k, v]) => ({ ok: v, label: L[k]?.[0] || k, link: L[k]?.[1] || '/area' }));
   }
-  lim(v: number) { return v === -1 ? 'illimitati' : v; }
+  lim(v: number) { return (v === -1 || v === 0) ? 'illimitati' : v; }
   delta(k: string) { const c = this.d.stats.totals[k], p = this.d.stats.previous?.[k]; return p ? Math.round((c - p) / p * 100) : null; }
   ngOnInit() {
     this.ownerMode = !(this.auth.user?.businesses?.length);

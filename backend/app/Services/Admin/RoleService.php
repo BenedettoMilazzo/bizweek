@@ -20,7 +20,9 @@ class RoleService
         $members = DB::table('business_users')->selectRaw('role_id, COUNT(*) c')->groupBy('role_id')->pluck('c', 'role_id');
         return Role::with('permissions:id,name')->orderBy('scope')->orderBy('id')->get()->map(fn (Role $r) => [
             'id' => $r->id, 'name' => $r->name, 'scope' => $r->scope, 'label' => $r->label, 'description' => $r->description, 'is_system' => $r->is_system,
-            'locked' => $r->name === 'super_admin', 'users_count' => (int) ($users[$r->id] ?? 0) + (int) ($members[$r->id] ?? 0),
+            'locked' => in_array($r->name, \App\Support\Access\AccessLevel::ADMIN_ROLES, true),
+            'staff' => $r->scope === 'platform' && ! in_array($r->name, \App\Support\Access\AccessLevel::NON_STAFF_ROLES, true),
+            'users_count' => (int) ($users[$r->id] ?? 0) + (int) ($members[$r->id] ?? 0),
             'permissions' => $r->permissions->pluck('name')->values(),
         ])->all();
     }
@@ -47,8 +49,8 @@ class RoleService
     public function update(int $id, array $data): Role
     {
         $role = Role::findOrFail($id);
-        if ($role->name === 'super_admin' && isset($data['permissions'])) {
-            throw ApiException::conflict('ROLE_LOCKED', 'Il super admin ha sempre tutti i permessi');
+        if (in_array($role->name, \App\Support\Access\AccessLevel::ADMIN_ROLES, true) && isset($data['permissions'])) {
+            throw ApiException::conflict('ROLE_LOCKED', 'L\'amministratore ha sempre tutti i permessi');
         }
         $old = $role->permissions()->pluck('name')->all();
         $role->update(array_intersect_key($data, array_flip(['label', 'description'])));

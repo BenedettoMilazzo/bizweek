@@ -44,6 +44,8 @@ class TeamService
         }
         BusinessUser::firstOrCreate(['business_id' => $inv->business_id, 'user_id' => $user->id], ['role_id' => $inv->role_id, 'invited_by' => $inv->invited_by, 'accepted_at' => now()]);
         $inv->update(['accepted_at' => now()]);
+        // un cliente che entra nel team di un'attivita' passa al livello "user"
+        app(\App\Services\Access\AccountLevelService::class)->promoteToUser($user);
         return ['business_id' => $inv->business_id];
     }
 

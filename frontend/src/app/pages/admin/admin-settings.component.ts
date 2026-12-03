@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+﻿import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -526,11 +526,66 @@ interface HealthCard {
           <div class="panel-head">
             <div>
               <h2><lucide-icon name="hard-drive" [size]="18" class="text-primary"></lucide-icon> Ambiente server</h2>
-              <p>Parametri infrastrutturali dal file <code>.env</code> (sola lettura): domini, code e cache non si modificano dal pannello.</p>
+              <p>Domini, code e cache restano in sola lettura. La connessione MySQL si configura qui e viene scritta nel file <code>.env</code>.</p>
             </div>
-            <span class="tag idle">Sola lettura</span>
+            <span class="tag">Infrastruttura</span>
           </div>
+
+          <div class="settings-card mb-3">
+            <div class="card-head">
+              <h3><lucide-icon name="database" [size]="15" class="text-primary"></lucide-icon> Database MySQL</h3>
+              <p class="help">Hostname, credenziali e nome database. Dopo il salvataggio riavvia l'API (<code>php artisan serve</code>) per applicare la nuova connessione.</p>
+            </div>
+            <div class="card-body">
+              <div class="row g-3">
+                <div class="col-md-8">
+                  <label class="form-label fs-7">Hostname</label>
+                  <div class="ins-input-icon"><span class="ico"><lucide-icon name="server" [size]="16"></lucide-icon></span>
+                    <input class="form-control" [(ngModel)]="dbForm.host" placeholder="localhost" autocomplete="off">
+                  </div>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label fs-7">Porta</label>
+                  <div class="ins-input-icon"><span class="ico"><lucide-icon name="hash" [size]="16"></lucide-icon></span>
+                    <input type="number" class="form-control" [(ngModel)]="dbForm.port" min="1" max="65535">
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fs-7">Database</label>
+                  <div class="ins-input-icon"><span class="ico"><lucide-icon name="database" [size]="16"></lucide-icon></span>
+                    <input class="form-control" [(ngModel)]="dbForm.database" placeholder="bizweek_sg" autocomplete="off">
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fs-7">Username</label>
+                  <div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span>
+                    <input class="form-control" [(ngModel)]="dbForm.username" autocomplete="off">
+                  </div>
+                </div>
+                <div class="col-md-12">
+                  <label class="form-label fs-7">Password <span class="text-muted fw-normal" *ngIf="dbForm.password_set">(lascia vuoto per non cambiarla)</span></label>
+                  <div class="ins-input-icon"><span class="ico"><lucide-icon name="key-round" [size]="16"></lucide-icon></span>
+                    <input type="password" class="form-control" [(ngModel)]="dbForm.password" autocomplete="new-password" [placeholder]="dbForm.password_set ? '••••••••' : ''">
+                  </div>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary" [disabled]="dbBusy" (click)="testDatabase()">
+                  <lucide-icon name="plug" [size]="16"></lucide-icon> Test connessione
+                </button>
+                <button type="button" class="btn btn-primary" [disabled]="dbBusy" (click)="saveDatabase()">
+                  <lucide-icon name="save" [size]="16"></lucide-icon> Salva su .env
+                </button>
+                <span class="fs-8 align-self-center" *ngIf="dbMsg" [class.text-success]="dbMsgOk" [class.text-danger]="!dbMsgOk">{{ dbMsg }}</span>
+              </div>
+            </div>
+          </div>
+
           <div class="settings-card mb-0">
+            <div class="card-head">
+              <h3><lucide-icon name="hard-drive" [size]="15" class="text-primary"></lucide-icon> Altri parametri .env</h3>
+              <p class="help">Valori infrastrutturali in sola lettura.</p>
+            </div>
             <div class="card-body py-2">
               <table class="table table-sm fs-7 mb-0 env-table"><tbody>
                 <tr *ngFor="let e of envRows"><th>{{ e.label }}</th><td><code>{{ e.value || '—' }}</code></td></tr>
@@ -544,6 +599,10 @@ interface HealthCard {
 })
 export class AdminSettingsComponent implements OnInit, OnDestroy {
   groups: SGroup[] = []; env: any = null; envRows: { label: string; value: string }[] = [];
+  dbForm: { host: string; port: number; database: string; username: string; password: string; password_set: boolean } = {
+    host: 'localhost', port: 3306, database: '', username: '', password: '', password_set: false,
+  };
+  dbBusy = false; dbMsg = ''; dbMsgOk = false;
   tab = 'panoramica'; active: SGroup | null = null; navQ = '';
   model: Record<string, any> = {}; private original: Record<string, string> = {};
   dirty: Record<string, boolean> = {}; err: Record<string, string> = {}; reveal: Record<string, boolean> = {};
@@ -574,7 +633,7 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
   constructor(private api: ApiService, private toast: ToastService, private confirm: ConfirmService, private site: SiteSettings, private route: ActivatedRoute, private router: Router, private location: Location, auth: AuthService) {
     this.canSettings = auth.can('admin.settings.manage'); this.canRoles = auth.can('admin.roles.manage');
     this.siteName = site.get('site.name', 'BizWeek');
-    this.ogImageUrl = site.get('brand.og_image') || null;
+    this.ogImageUrl = site.get('seo.og_image') || site.get('brand.og_image') || null;
   }
 
   private readonly studioKeys = ['seo', 'google', 'payments', 'branding', 'general', 'social'] as const;
@@ -595,7 +654,7 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     payments: 'Stripe, PayPal, bonifico e opzioni di fatturazione.',
     moderation: 'Pubblicazione schede, recensioni e segnalazioni.',
     directory: 'Limiti categorie e parametri di ricerca.',
-    sites: 'Domini personalizzati e badge sui siti.',
+    sites: 'Domini personalizzati, badge branding e FTP di piattaforma.',
     uploads: 'Dimensione e formati media ammessi.',
     security: '2FA admin, password e sessioni.',
     gdpr: 'Banner cookie, pagine legali e retention.',
@@ -875,14 +934,62 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     this.sectionsCache.clear();
     const labels: Record<string, string> = { app_env: 'Ambiente', app_url: 'URL API', frontend_url: 'URL portale', sites_base_domain: 'Dominio base siti', portal_hosts: 'Host del portale', queue: 'Coda', cache: 'Cache' };
     this.envRows = Object.keys(labels).map(k => ({ label: labels[k], value: this.env?.[k] }));
+    const db = this.env?.database || {};
+    this.dbForm = {
+      host: db.host || 'localhost',
+      port: +(db.port || 3306) || 3306,
+      database: db.database || '',
+      username: db.username || '',
+      password: '',
+      password_set: !!db.password_set,
+    };
     this.groups.forEach(g => this.resetModel(g));
     this.clear.clear();
     if (this.active) { this.active = this.groups.find(g => g.key === this.active!.key) || null; }
     const nameField = this.groups.flatMap(g => g.fields).find(f => f.key === 'site.name');
     if (nameField?.value) { this.siteName = String(nameField.value); }
-    const og = this.groups.flatMap(g => g.fields).find(f => f.key === 'brand.og_image');
-    this.ogImageUrl = og?.url || null;
+    const fields = this.groups.flatMap(g => g.fields);
+    const seoOg = fields.find(f => f.key === 'seo.og_image');
+    const brandOg = fields.find(f => f.key === 'brand.og_image');
+    this.ogImageUrl = seoOg?.url || brandOg?.url || null;
     this.rebuildHealth();
+  }
+
+  private dbPayload() {
+    const body: any = {
+      host: this.dbForm.host,
+      port: +this.dbForm.port || 3306,
+      database: this.dbForm.database,
+      username: this.dbForm.username,
+    };
+    if (this.dbForm.password) { body.password = this.dbForm.password; }
+    return body;
+  }
+
+  testDatabase() {
+    this.dbBusy = true; this.dbMsg = '';
+    this.api.post<{ message: string }>('/admin/settings/database/test', this.dbPayload()).subscribe({
+      next: r => { this.dbBusy = false; this.dbMsgOk = true; this.dbMsg = r.message; this.toast.ok(r.message); },
+      error: e => { this.dbBusy = false; this.dbMsgOk = false; this.dbMsg = apiError(e); this.toast.error(this.dbMsg); },
+    });
+  }
+
+  saveDatabase() {
+    this.dbBusy = true; this.dbMsg = '';
+    this.api.put<any>('/admin/settings/database', this.dbPayload()).subscribe({
+      next: r => {
+        this.dbBusy = false; this.dbMsgOk = true;
+        this.dbMsg = r.message || 'Salvato';
+        this.dbForm.password = '';
+        this.dbForm.password_set = !!r.password_set;
+        this.dbForm.host = r.host || this.dbForm.host;
+        this.dbForm.port = +(r.port || this.dbForm.port) || 3306;
+        this.dbForm.database = r.database || this.dbForm.database;
+        this.dbForm.username = r.username || this.dbForm.username;
+        this.toast.ok(this.dbMsg);
+      },
+      error: e => { this.dbBusy = false; this.dbMsgOk = false; this.dbMsg = apiError(e); this.toast.error(this.dbMsg); },
+    });
   }
 
   private toModel(f: SField): any {
@@ -1037,10 +1144,10 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
   }
   roleBlurb(name: string): string {
     return ({
-      admin: 'Gestione operativa senza impostazioni critiche',
-      editor: 'Moderazione, CMS e schede attivita\'',
-      user: 'Dashboard e elenco attivita\'',
-      customer: 'Account portale senza accesso admin',
+      admin: 'Accesso completo a tutte le voci; gestisce ruoli e accessi degli editor',
+      editor: 'Tutte le voci del backoffice, limitabili dall\'admin (Accessi editor)',
+      user: 'Titolare: dashboard, statistiche, messaggi, ordini, prenotazioni e coupon della propria attivita',
+      customer: 'Cliente: schede seguite, aggiornamenti, ordini e messaggi nell\'area riservata',
     } as Record<string, string>)[name] || '';
   }
   loadRoles() {

@@ -31,7 +31,8 @@ class ResolveTenant
         if ($resolved) {
             [$membership, $perms] = $resolved;
             $this->ctx->set($business, $membership, $perms);
-        } elseif ($user->isPlatformAdmin() && $user->hasPlatformPermission('admin.businesses.manage')) {
+        } elseif ($user->isPlatformAdmin() && $user->hasPlatformPermission('admin.businesses.manage')
+            && app(\App\Services\Access\SectionAccessService::class)->can($user, 'attivita')) {
             $this->ctx->set($business, null, [], true);
         } else {
             throw ApiException::notFound('Attivita\'');

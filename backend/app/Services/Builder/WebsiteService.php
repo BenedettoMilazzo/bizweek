@@ -12,7 +12,10 @@ use App\Models\WebsiteVersion;
 use App\Services\Audit\AuditLogger;
 use App\Services\Billing\FeatureGate;
 use App\Services\Business\SlugService;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -361,6 +364,165 @@ class WebsiteService
     {
         return WebsiteVersion::where('website_id', $site->id)->orderByDesc('version_number')->get(['id', 'version_number', 'note', 'published_by', 'published_at', 'restored_from_id', 'checksum'])
             ->map(fn ($v) => $v->toArray() + ['is_live' => $v->id === $site->published_version_id]);
+    }
+
+    // -------------------------------------------------------------- hosting FTP
+    /** Config FTP mascherata per le API (mai la password in chiaro). */
+    public function presentFtp(Website $site): ?array
+    {
+        $ftp = $site->settings['site']['ftp'] ?? null;
+        if (! is_array($ftp) || empty($ftp['host'])) {
+            return null;
+        }
+        return [
+            'host' => (string) ($ftp['host'] ?? ''),
+            'port' => (int) ($ftp['port'] ?? (($ftp['protocol'] ?? 'ftp') === 'sftp' ? 22 : 21)),
+            'username' => (string) ($ftp['username'] ?? ''),
+            'password_set' => ! empty($ftp['password']),
+            'root_path' => (string) ($ftp['root_path'] ?? '/'),
+            'protocol' => in_array($ftp['protocol'] ?? 'ftp', ['ftp', 'ftps', 'sftp'], true) ? $ftp['protocol'] : 'ftp',
+            'passive' => (bool) ($ftp['passive'] ?? true),
+        ];
+    }
+
+    public function saveFtp(Website $site, array $data): array
+    {
+        $settings = $site->settings ?? [];
+        $current = $settings['site']['ftp'] ?? [];
+        $protocol = $data['protocol'] ?? ($current['protocol'] ?? 'ftp');
+        $defaultPort = $protocol === 'sftp' ? 22 : 21;
+        $ftp = [
+            'host' => trim((string) ($data['host'] ?? '')),
+            'port' => (int) ($data['port'] ?? $defaultPort),
+            'username' => trim((string) ($data['username'] ?? '')),
+            'root_path' => trim((string) ($data['root_path'] ?? '/')) ?: '/',
+            'protocol' => $protocol,
+            'passive' => array_key_exists('passive', $data) ? (bool) $data['passive'] : (bool) ($current['passive'] ?? true),
+        ];
+        if ($ftp['host'] === '' || $ftp['username'] === '') {
+            throw new ApiException('VALIDATION_ERROR', 'Host e username FTP sono obbligatori', 422, [
+                'fields' => array_filter([
+                    'host' => $ftp['host'] === '' ? ['Obbligatorio'] : null,
+                    'username' => $ftp['username'] === '' ? ['Obbligatorio'] : null,
+                ]),
+            ]);
+        }
+        $password = isset($data['password']) ? (string) $data['password'] : '';
+        if ($password !== '') {
+            $ftp['password'] = Crypt::encryptString($password);
+        } elseif (! empty($current['password'])) {
+            $ftp['password'] = $current['password'];
+        } else {
+            throw new ApiException('VALIDATION_ERROR', 'Password FTP obbligatoria alla prima configurazione', 422, [
+                'fields' => ['password' => ['Obbligatoria']],
+            ]);
+        }
+        $settings['site'] = array_merge($settings['site'] ?? [], ['ftp' => $ftp]);
+        $site->settings = $settings;
+        $site->save();
+        $this->audit->log('website.ftp_saved', $site, [], ['host' => $ftp['host'], 'protocol' => $ftp['protocol']], $site->business_id);
+        return $this->presentFtp($site->fresh());
+    }
+
+    public function testFtp(Website $site): array
+    {
+        $disk = $this->ftpDisk($site);
+        try {
+            $listing = $disk->files('/');
+            $dirs = $disk->directories('/');
+            return [
+                'ok' => true,
+                'message' => 'Connessione riuscita',
+                'entries' => count($listing) + count($dirs),
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('website.ftp_test_failed', ['website_id' => $site->id, 'error' => $e->getMessage()]);
+            throw new ApiException('FTP_CONNECTION_FAILED', 'Connessione FTP non riuscita: verifica host, credenziali e firewall', 422);
+        }
+    }
+
+    /**
+     * Esporta le pagine HTML (snapshot pubblicato se disponibile, altrimenti bozza) e le carica via FTP/SFTP.
+     * @return array{uploaded:int, files:string[]}
+     */
+    public function publishToFtp(Business $b, Website $site): array
+    {
+        $this->gate->ensureEnabled($b, 'builder.enabled');
+        $this->ftpConfigOrFail($site);
+        $public = app(PublicSiteService::class);
+        $mode = ($site->status === 'published' && $site->published_version_id) ? 'live' : 'draft';
+        $doc = $mode === 'live' ? $public->snapshot($site)['doc'] : $this->assemble($site, 'draft');
+        $pages = collect($doc['pages'])->filter(fn ($p) => ($p['status'] ?? 'published') !== 'hidden');
+        if ($pages->isEmpty()) {
+            throw new ApiException('VALIDATION_ERROR', 'Nessuna pagina da pubblicare', 422);
+        }
+        $disk = $this->ftpDisk($site);
+        $uploaded = [];
+        try {
+            foreach ($pages as $p) {
+                $path = $p['slug'] === '/' ? '/' : $p['slug'];
+                $out = $public->render($site, $path, $mode, '');
+                if (($out['status'] ?? 500) >= 400) {
+                    continue;
+                }
+                $relative = $p['slug'] === '/' ? 'index.html' : trim($p['slug'], '/').'/index.html';
+                $disk->put($relative, $out['html']);
+                $uploaded[] = $relative;
+            }
+            if (! $uploaded) {
+                throw new ApiException('FTP_PUBLISH_FAILED', 'Nessuna pagina renderizzata correttamente', 422);
+            }
+            $this->audit->log('website.ftp_published', $site, [], ['files' => count($uploaded), 'mode' => $mode], $b->id);
+            return ['uploaded' => count($uploaded), 'files' => $uploaded, 'mode' => $mode];
+        } catch (ApiException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::warning('website.ftp_publish_failed', ['website_id' => $site->id, 'error' => $e->getMessage()]);
+            throw new ApiException('FTP_PUBLISH_FAILED', 'Pubblicazione su hosting non riuscita. Controlla la connessione FTP.', 422);
+        }
+    }
+
+    private function ftpConfigOrFail(Website $site): array
+    {
+        $ftp = $site->settings['site']['ftp'] ?? null;
+        if (! is_array($ftp) || empty($ftp['host']) || empty($ftp['username']) || empty($ftp['password'])) {
+            throw new ApiException('FTP_NOT_CONFIGURED', 'Configura prima le credenziali FTP in Hosting FTP', 422);
+        }
+        return $ftp;
+    }
+
+    private function ftpDisk(Website $site)
+    {
+        $ftp = $this->ftpConfigOrFail($site);
+        try {
+            $password = Crypt::decryptString($ftp['password']);
+        } catch (\Throwable) {
+            throw new ApiException('FTP_NOT_CONFIGURED', 'Password FTP non valida: salvala di nuovo', 422);
+        }
+        $protocol = $ftp['protocol'] ?? 'ftp';
+        $root = (string) ($ftp['root_path'] ?? '/');
+        if ($protocol === 'sftp') {
+            return Storage::build([
+                'driver' => 'sftp',
+                'host' => $ftp['host'],
+                'username' => $ftp['username'],
+                'password' => $password,
+                'port' => (int) ($ftp['port'] ?? 22),
+                'root' => $root,
+                'timeout' => 30,
+            ]);
+        }
+        return Storage::build([
+            'driver' => 'ftp',
+            'host' => $ftp['host'],
+            'username' => $ftp['username'],
+            'password' => $password,
+            'port' => (int) ($ftp['port'] ?? 21),
+            'root' => $root,
+            'passive' => (bool) ($ftp['passive'] ?? true),
+            'ssl' => $protocol === 'ftps',
+            'timeout' => 30,
+        ]);
     }
 
     /** Ripristino: lo snapshot torna nelle bozze (nuova revisione) e viene ripubblicato come nuova versione. */

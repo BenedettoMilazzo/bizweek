@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Access\AccessLevel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -53,25 +54,58 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->roles->whereIn('name', $names)->isNotEmpty();
     }
 
-    /** Qualsiasi ruolo di piattaforma (super_admin, admin o ruoli personalizzati creati dal backoffice). */
-    public function isPlatformAdmin(): bool
+    /**
+     * Livello di accesso: admin | editor | user | customer (vedi App\Support\Access\AccessLevel).
+     * Account senza ruolo di piattaforma (legacy): "user" se membro di un'attivita', altrimenti "customer".
+     */
+    public function accessLevel(): string
     {
-        return $this->roles->where('scope', 'platform')->isNotEmpty();
+        $platform = $this->roles->where('scope', 'platform');
+        if ($platform->whereIn('name', AccessLevel::ADMIN_ROLES)->isNotEmpty()) {
+            return AccessLevel::ADMIN;
+        }
+        if ($platform->whereNotIn('name', AccessLevel::NON_STAFF_ROLES)->isNotEmpty()) {
+            return AccessLevel::EDITOR;
+        }
+        if ($platform->where('name', 'user')->isNotEmpty()) {
+            return AccessLevel::USER;
+        }
+        if ($platform->where('name', 'customer')->isNotEmpty()) {
+            return AccessLevel::CUSTOMER;
+        }
+        return $this->memberships()->exists() ? AccessLevel::USER : AccessLevel::CUSTOMER;
     }
 
-    /** Permessi granulari del backoffice (Impostazioni > Ruoli e permessi). Il super admin li ha tutti. */
+    public function isAdminLevel(): bool
+    {
+        return $this->roles->where('scope', 'platform')->whereIn('name', AccessLevel::ADMIN_ROLES)->isNotEmpty();
+    }
+
+    /** Staff del backoffice: admin, editor o ruoli personalizzati (NON user/customer). */
+    public function isPlatformAdmin(): bool
+    {
+        return $this->roles->where('scope', 'platform')->whereNotIn('name', AccessLevel::NON_STAFF_ROLES)->isNotEmpty();
+    }
+
+    /** Permessi granulari del backoffice (Impostazioni > Ruoli e permessi). Il livello admin li ha tutti. */
     public function platformPermissions(): array
     {
-        if ($this->hasPlatformRole('super_admin')) {
+        if ($this->isAdminLevel()) {
             return \App\Models\Permission::where('scope', 'platform')->pluck('name')->all();
         }
         $this->loadMissing('roles.permissions');
-        return $this->roles->where('scope', 'platform')->flatMap(fn ($r) => $r->permissions->pluck('name'))->unique()->values()->all();
+        return $this->roles->where('scope', 'platform')->whereNotIn('name', AccessLevel::NON_STAFF_ROLES)
+            ->flatMap(fn ($r) => $r->permissions->pluck('name'))->unique()->values()->all();
     }
 
     public function hasPlatformPermission(string ...$any): bool
     {
-        return $this->hasPlatformRole('super_admin') || (bool) array_intersect($any, $this->platformPermissions());
+        return $this->isAdminLevel() || ($this->isPlatformAdmin() && (bool) array_intersect($any, $this->platformPermissions()));
+    }
+
+    public function follows()
+    {
+        return $this->hasMany(BusinessFollow::class);
     }
 
     public function getFullNameAttribute(): string

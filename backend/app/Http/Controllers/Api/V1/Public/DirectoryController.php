@@ -11,6 +11,7 @@ use App\Services\Business\ReviewService;
 use App\Services\Business\StatsService;
 use App\Services\Directory\CatalogueService;
 use App\Services\Directory\SearchService;
+use App\Services\Engagement\BookingService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 
@@ -23,6 +24,7 @@ class DirectoryController extends Controller
         private GeoService $geo,
         private StatsService $stats,
         private ReviewService $reviews,
+        private BookingService $bookings,
     ) {}
 
     private function sessionHash(Request $r): string
@@ -80,7 +82,6 @@ class DirectoryController extends Controller
         $b = Business::where('slug', $slug)->where('status', 'published')->firstOrFail();
         $data = $this->readModel->for($b);
         $data['json_ld'] = $this->readModel->jsonLd($data, config('app.frontend_url'));
-        $data['website_url'] = app(\App\Services\Builder\PublicSiteService::class)->liveUrlFor($b->id);
         return ApiResponse::ok($data);
     }
 
@@ -132,6 +133,9 @@ class DirectoryController extends Controller
             'updated_at' => now(),
         ]);
 
+        // cliente autenticato (token facoltativo): il messaggio compare nella sua area "Messaggi"
+        app(\App\Services\Engagement\MessageService::class)->linkSender($id, auth('sanctum')->user());
+
         try {
             $this->stats->track($b->id, 'form_submit', 'portal', $this->sessionHash($request), $request->headers->get('referer'), (string) $request->userAgent());
         } catch (\Throwable $e) {
@@ -141,6 +145,42 @@ class DirectoryController extends Controller
         return ApiResponse::created([
             'id' => $id,
             'message' => 'Messaggio inviato. L\'attivita\' ti ricontattera\' al piu\' presto.',
+        ]);
+    }
+
+    public function bookingAvailability(Request $request, string $slug)
+    {
+        $b = Business::where('slug', $slug)->where('status', 'published')->whereNull('deleted_at')->firstOrFail();
+        $p = $request->validate([
+            'from' => 'required|date',
+            'to' => 'required|date|after_or_equal:from',
+        ]);
+        return ApiResponse::ok($this->bookings->availableSlots($b, $p['from'], $p['to']));
+    }
+
+    public function submitBooking(Request $request, string $slug)
+    {
+        $b = Business::where('slug', $slug)->where('status', 'published')->whereNull('deleted_at')->firstOrFail();
+        $cfg = $this->bookings->availabilityConfig($b);
+        $requireParty = $this->bookings->requiresPartySize($b, $cfg);
+        $data = $request->validate([
+            'customer_name' => 'required|string|max:120',
+            'customer_email' => 'required|email|max:191',
+            'customer_phone' => 'nullable|string|max:40',
+            'service' => 'nullable|string|max:191',
+            'starts_at' => 'required|date',
+            'ends_at' => 'nullable|date',
+            'party_size' => ($requireParty ? 'required|' : 'nullable|').'integer|min:1|max:'.((int) ($cfg['max_party_size'] ?? 20)),
+            'notes' => 'nullable|string|max:2000',
+        ]);
+        $bk = $this->bookings->createPublic($b, $data);
+        $msg = trim((string) ($cfg['confirm_message'] ?? '')) ?: 'Prenotazione inviata. L\'attivita\' ti ricontattera\' per la conferma.';
+        return ApiResponse::created([
+            'id' => $bk->id,
+            'status' => $bk->status,
+            'starts_at' => $bk->starts_at?->toIso8601String(),
+            'ends_at' => $bk->ends_at?->toIso8601String(),
+            'message' => $msg,
         ]);
     }
 

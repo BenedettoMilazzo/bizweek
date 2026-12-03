@@ -5,6 +5,8 @@ namespace App\Services\Business;
 use App\Models\Business;
 use App\Models\BusinessReview;
 use App\Services\Billing\EntitlementService;
+use App\Services\Builder\PublicSiteService;
+use App\Services\Engagement\BookingService;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -14,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
  */
 class BusinessReadModel
 {
-    public function __construct(private EntitlementService $entitlements) {}
+    public function __construct(private EntitlementService $entitlements, private BookingService $bookings) {}
 
     public function for(Business $business): array
     {
@@ -96,8 +98,25 @@ class BusinessReadModel
             'social_links' => $full ? $b->socialLinks->map(fn ($s) => ['network' => $s->network, 'url' => $s->url])->values() : [],
             'attributes' => $b->attributeValues->map(fn ($v) => ['code' => $v->attribute?->code, 'label' => $v->attribute?->label, 'type' => $v->attribute?->type, 'value' => $v->value_bool ?? $v->value_number ?? $v->value_text ?? $v->value_json])->values(),
             'reviews' => $reviews,
+            'bookings' => $this->publicBookingsSummary($b),
             'plan_features' => ['full_profile' => $full, 'branding_remove' => (bool) ($features['branding.remove'] ?? false)],
             'updated_at' => $b->updated_at?->toIso8601String(),
+            // Sito: preferisci contatti.website; altrimenti URL pubblicato piattaforma; anteprima se solo bozza
+            'website_url' => ($full ? $contactOf('website') : null) ?: app(PublicSiteService::class)->liveUrlFor($b->id),
+            'website_preview_url' => app(PublicSiteService::class)->previewUrlFor($b->id),
+        ];
+    }
+
+    private function publicBookingsSummary(Business $b): array
+    {
+        $cfg = $this->bookings->availabilityConfig($b);
+        return [
+            'enabled' => (bool) $cfg['enabled'],
+            'intro' => (string) ($cfg['intro'] ?? ''),
+            'require_party_size' => $this->bookings->requiresPartySize($b, $cfg),
+            'confirm_message' => (string) ($cfg['confirm_message'] ?? ''),
+            'max_party_size' => (int) ($cfg['max_party_size'] ?? 20),
+            'slot_minutes' => (int) ($cfg['slot_minutes'] ?? 60),
         ];
     }
 

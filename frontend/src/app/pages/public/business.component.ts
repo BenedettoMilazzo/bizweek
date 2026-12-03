@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+﻿import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -178,6 +178,25 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
       padding: .35rem .7rem; font-size: .78rem; font-weight: 700; text-decoration: none;
     }
     .bg-paper { background: #F8FAFC; }
+    .bk-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; }
+    .bk-cal-cell {
+      min-height: 52px; border: 1px solid #E2E8F0; border-radius: .65rem; padding: .35rem;
+      background: #fff; cursor: default; text-align: center;
+    }
+    .bk-cal-cell.muted { opacity: .4; }
+    .bk-cal-cell.has-slots { cursor: pointer; border-color: #C7D2FE; background: #EEF2FF; }
+    .bk-cal-cell.has-slots:hover { border-color: #6366F1; }
+    .bk-cal-cell.selected { border-color: #4F46E5; box-shadow: 0 0 0 2px rgba(79,70,229,.25); background: #E0E7FF; }
+    .bk-cal-cell .day { font-size: .82rem; font-weight: 700; color: #334155; }
+    .bk-slot {
+      border: 1px solid #E2E8F0; border-radius: .75rem; padding: .45rem .7rem;
+      background: #fff; font-weight: 650; font-size: .85rem; cursor: pointer;
+    }
+    .bk-slot:hover { border-color: #6366F1; color: #4338CA; }
+    .bk-slot.active { background: #4F46E5; border-color: #4F46E5; color: #fff; }
+    .bk-success {
+      border-radius: 1rem; padding: 1rem 1.1rem; background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;
+    }
     @media (max-width: 767.98px) {
       .tabs-bar { top: 64px; }
       .logo, .logo-fallback { width: 80px; height: 80px; }
@@ -228,6 +247,7 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
           <a *ngIf="b.contacts?.phone" class="btn btn-primary" [href]="'tel:' + b.contacts.phone" (click)="track('phone_click')"><lucide-icon name="phone" [size]="16"></lucide-icon> Chiama</a>
           <a *ngIf="b.contacts?.whatsapp || b.contacts?.mobile" class="btn btn-success" [href]="'https://wa.me/' + digits(b.contacts.whatsapp || b.contacts.mobile)" target="_blank" rel="noopener" (click)="track('whatsapp_click')"><lucide-icon name="message-circle" [size]="16"></lucide-icon> WhatsApp</a>
           <a *ngIf="b.primary_location?.lat != null" class="btn btn-outline-secondary" target="_blank" rel="noopener" [href]="'https://www.google.com/maps/dir/?api=1&destination=' + b.primary_location.lat + ',' + b.primary_location.lng" (click)="track('directions_click')"><lucide-icon name="navigation" [size]="16"></lucide-icon> Indicazioni</a>
+          <a *ngIf="websiteUrl" class="btn btn-outline-secondary" [href]="websiteUrl" target="_blank" rel="noopener" (click)="track('website_click')" title="Sito web"><lucide-icon name="globe" [size]="16"></lucide-icon></a>
           <button type="button" class="btn btn-outline-secondary" (click)="share()"><lucide-icon name="share-2" [size]="16"></lucide-icon></button>
         </div>
       </div>
@@ -360,20 +380,96 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
       <div class="pane" [class.active]="tab === 'prenota'">
         <div class="row g-4">
           <div class="col-lg-8">
-            <section class="panel">
-              <h2><lucide-icon name="calendar" [size]="18"></lucide-icon> Richiedi prenotazione / contatto</h2>
-              <p class="text-muted fs-7 mb-3">Compila il modulo: l'attivita' ricevera' il messaggio e ti ricontattera'.</p>
-              <form (ngSubmit)="sendMessage()" class="row g-3">
-                <div class="col-md-6"><label class="form-label">Nome *</label><input class="form-control" name="mname" [(ngModel)]="msg.name" required maxlength="120"></div>
-                <div class="col-md-6"><label class="form-label">Email *</label><input class="form-control" type="email" name="memail" [(ngModel)]="msg.email" required maxlength="191"></div>
-                <div class="col-md-6"><label class="form-label">Telefono</label><input class="form-control" name="mphone" [(ngModel)]="msg.phone" maxlength="40"></div>
-                <div class="col-md-6"><label class="form-label">Oggetto</label><input class="form-control" name="msubject" [(ngModel)]="msg.subject" maxlength="150" placeholder="Es. Prenotazione, preventivo..."></div>
-                <div class="col-12"><label class="form-label">Messaggio *</label>
-                  <textarea class="form-control" rows="5" name="mbody" [(ngModel)]="msg.body" required minlength="10" maxlength="4000"></textarea>
+            <section class="panel" *ngIf="b.bookings?.enabled; else prenotaMsg">
+              <h2><lucide-icon name="calendar" [size]="18"></lucide-icon> Prenota</h2>
+              <p class="text-muted fs-7 mb-3" *ngIf="b.bookings?.intro">{{ b.bookings.intro }}</p>
+              <p class="text-muted fs-7 mb-3" *ngIf="!b.bookings?.intro">Scegli giorno e orario, poi completa i tuoi dati.</p>
+
+              <div class="bk-success mb-3" *ngIf="bkDone">
+                <strong class="d-block mb-1"><lucide-icon name="circle-check" [size]="16"></lucide-icon> Richiesta inviata</strong>
+                {{ bkDone }}
+              </div>
+
+              <ng-container *ngIf="!bkDone">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="shiftBkMonth(-1)" aria-label="Mese precedente"><lucide-icon name="chevron-left" [size]="16"></lucide-icon></button>
+                  <div class="fw-semibold text-capitalize">{{ bkMonthLabel }}</div>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="shiftBkMonth(1)" aria-label="Mese successivo"><lucide-icon name="chevron-right" [size]="16"></lucide-icon></button>
                 </div>
-                <div class="col-12"><button class="btn btn-primary" type="submit" [disabled]="msgSending">{{ msgSending ? 'Invio…' : 'Invia richiesta' }}</button></div>
-              </form>
+                <div class="bk-cal-grid mb-2">
+                  <div class="fs-7 text-muted text-center fw-semibold" *ngFor="let w of bkWeekdays">{{ w }}</div>
+                </div>
+                <div class="bk-cal-grid mb-3">
+                  <div class="bk-cal-cell" *ngFor="let cell of bkCells"
+                    [class.muted]="!cell.inMonth" [class.has-slots]="cell.hasSlots" [class.selected]="cell.key === bkSelectedDay"
+                    (click)="selectBkDay(cell)">
+                    <div class="day">{{ cell.day }}</div>
+                  </div>
+                </div>
+                <ins-spinner *ngIf="bkLoading"></ins-spinner>
+                <div *ngIf="!bkLoading && bkSelectedDay">
+                  <div class="fw-semibold mb-2">Orari disponibili · {{ bkSelectedDayLabel }}</div>
+                  <div class="d-flex flex-wrap gap-2 mb-3" *ngIf="bkDaySlots.length; else noSlots">
+                    <button type="button" class="bk-slot" *ngFor="let s of bkDaySlots" [class.active]="bkForm.starts_at === s.start" (click)="pickSlot(s)">{{ slotLabel(s.start) }}</button>
+                  </div>
+                  <ng-template #noSlots><p class="text-muted fs-7">Nessuno slot libero in questo giorno.</p></ng-template>
+                </div>
+
+                <form class="row g-3" (ngSubmit)="sendBooking()" *ngIf="bkForm.starts_at">
+                  <div class="col-md-6">
+                    <label class="form-label">Nome *</label>
+                    <div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span>
+                      <input class="form-control" name="bkname" [(ngModel)]="bkForm.customer_name" required maxlength="120">
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Email *</label>
+                    <div class="ins-input-icon"><span class="ico"><lucide-icon name="mail" [size]="16"></lucide-icon></span>
+                      <input class="form-control" type="email" name="bkemail" [(ngModel)]="bkForm.customer_email" required maxlength="191">
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Telefono</label>
+                    <div class="ins-input-icon"><span class="ico"><lucide-icon name="phone" [size]="16"></lucide-icon></span>
+                      <input class="form-control" name="bkphone" [(ngModel)]="bkForm.customer_phone" maxlength="40">
+                    </div>
+                  </div>
+                  <div class="col-md-6" *ngIf="b.bookings?.require_party_size">
+                    <label class="form-label">Persone *</label>
+                    <div class="ins-input-icon"><span class="ico"><lucide-icon name="users" [size]="16"></lucide-icon></span>
+                      <input class="form-control" type="number" name="bkparty" [(ngModel)]="bkForm.party_size" required min="1" [max]="b.bookings?.max_party_size || 20">
+                    </div>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label">Note</label>
+                    <div class="ins-input-icon tall"><span class="ico"><lucide-icon name="file-text" [size]="16"></lucide-icon></span>
+                      <textarea class="form-control" rows="3" name="bknotes" [(ngModel)]="bkForm.notes" maxlength="2000"></textarea>
+                    </div>
+                  </div>
+                  <div class="col-12">
+                    <button class="btn btn-primary" type="submit" [disabled]="bkSending">{{ bkSending ? 'Invio…' : 'Conferma prenotazione' }}</button>
+                  </div>
+                </form>
+              </ng-container>
             </section>
+            <ng-template #prenotaMsg>
+              <section class="panel">
+                <h2><lucide-icon name="calendar" [size]="18"></lucide-icon> Richiedi prenotazione / contatto</h2>
+                <p class="text-muted fs-7 mb-3">Compila il modulo: l'attivita' ricevera' il messaggio e ti ricontattera'.</p>
+                <form (ngSubmit)="sendMessage()" class="row g-3">
+                  <div class="col-md-6"><label class="form-label">Nome *</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span><input class="form-control" name="mname" [(ngModel)]="msg.name" required maxlength="120"></div></div>
+                  <div class="col-md-6"><label class="form-label">Email *</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="mail" [size]="16"></lucide-icon></span><input class="form-control" type="email" name="memail" [(ngModel)]="msg.email" required maxlength="191"></div></div>
+                  <div class="col-md-6"><label class="form-label">Telefono</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="phone" [size]="16"></lucide-icon></span><input class="form-control" name="mphone" [(ngModel)]="msg.phone" maxlength="40"></div></div>
+                  <div class="col-md-6"><label class="form-label">Oggetto</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="tag" [size]="16"></lucide-icon></span><input class="form-control" name="msubject" [(ngModel)]="msg.subject" maxlength="150" placeholder="Es. Prenotazione, preventivo..."></div></div>
+                  <div class="col-12"><label class="form-label">Messaggio *</label>
+                    <div class="ins-input-icon tall"><span class="ico"><lucide-icon name="file-text" [size]="16"></lucide-icon></span>
+                      <textarea class="form-control" rows="5" name="mbody" [(ngModel)]="msg.body" required minlength="10" maxlength="4000"></textarea>
+                    </div>
+                  </div>
+                  <div class="col-12"><button class="btn btn-primary" type="submit" [disabled]="msgSending">{{ msgSending ? 'Invio…' : 'Invia richiesta' }}</button></div>
+                </form>
+              </section>
+            </ng-template>
           </div>
           <aside class="col-lg-4"><ng-container *ngTemplateOutlet="sideContacts"></ng-container></aside>
         </div>
@@ -467,6 +563,18 @@ export class BusinessComponent implements OnInit {
   msg: any = { name: '', email: '', phone: '', subject: '', body: '' };
   msgSending = false;
 
+  bkWeekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+  bkYear = new Date().getFullYear();
+  bkMonth = new Date().getMonth();
+  bkCells: Array<{ key: string; day: number; inMonth: boolean; hasSlots: boolean }> = [];
+  bkDays: Record<string, Array<{ start: string; end: string; remaining: number }>> = {};
+  bkSelectedDay = '';
+  bkDaySlots: Array<{ start: string; end: string; remaining: number }> = [];
+  bkLoading = false;
+  bkSending = false;
+  bkDone = '';
+  bkForm: any = { customer_name: '', customer_email: '', customer_phone: '', party_size: 2, notes: '', starts_at: '', ends_at: '' };
+
   constructor(
     private api: ApiService, private route: ActivatedRoute, private seo: SeoService,
     private san: DomSanitizer, public auth: AuthService, private toast: ToastService,
@@ -475,9 +583,18 @@ export class BusinessComponent implements OnInit {
     this.minReview = settings.get('reviews.min_length', 20);
   }
 
+  get bkMonthLabel(): string {
+    return new Date(this.bkYear, this.bkMonth, 1).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  }
+  get bkSelectedDayLabel(): string {
+    if (!this.bkSelectedDay) { return ''; }
+    const [y, m, d] = this.bkSelectedDay.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+
   get coverSrc(): string { return this.b?.cover || ''; }
   get logoSrc(): string { return this.b?.logo || ''; }
-  get websiteUrl(): string { return this.b?.website_url || this.b?.contacts?.website || ''; }
+  get websiteUrl(): string { return this.b?.website_url || this.b?.website_preview_url || this.b?.contacts?.website || ''; }
   get websiteLabel(): string {
     const u = this.websiteUrl;
     if (!u) { return ''; }
@@ -499,10 +616,12 @@ export class BusinessComponent implements OnInit {
     this.route.paramMap.subscribe(p => {
       const slug = p.get('slug')!;
       this.b = null; this.notFound = false; this.tab = 'profilo';
+      this.resetBookingUi();
       this.api.get<any>('/public/businesses/' + slug).subscribe({
         next: b => {
           this.b = b; this.path = b.url_path;
           this.hours = this.buildHours(b.opening_hours || []);
+          if (b.bookings?.enabled) { this.buildBkCalendar(); }
           this.crumbs = [
             ...(b.primary_category ? [{ label: b.primary_category.name, link: '/categorie/' + b.primary_category.slug }] : [{ label: "Attivita'", link: '/attivita' }]),
             { label: b.name },
@@ -530,10 +649,107 @@ export class BusinessComponent implements OnInit {
 
   setTab(key: TabKey) {
     this.tab = key;
+    if (key === 'prenota' && this.b?.bookings?.enabled) {
+      this.loadBkAvailability();
+    }
     if (typeof window !== 'undefined') {
       const el = document.querySelector('.tabs-bar');
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     }
+  }
+
+  private resetBookingUi() {
+    this.bkDays = {}; this.bkSelectedDay = ''; this.bkDaySlots = []; this.bkDone = '';
+    this.bkForm = { customer_name: '', customer_email: '', customer_phone: '', party_size: 2, notes: '', starts_at: '', ends_at: '' };
+    const n = new Date(); this.bkYear = n.getFullYear(); this.bkMonth = n.getMonth();
+    this.bkCells = [];
+  }
+
+  shiftBkMonth(delta: number) {
+    const d = new Date(this.bkYear, this.bkMonth + delta, 1);
+    this.bkYear = d.getFullYear(); this.bkMonth = d.getMonth();
+    this.bkSelectedDay = ''; this.bkDaySlots = []; this.bkForm.starts_at = ''; this.bkForm.ends_at = '';
+    this.buildBkCalendar();
+    this.loadBkAvailability();
+  }
+
+  buildBkCalendar() {
+    const first = new Date(this.bkYear, this.bkMonth, 1);
+    const startPad = (first.getDay() + 6) % 7; // Mon=0
+    const start = new Date(this.bkYear, this.bkMonth, 1 - startPad);
+    const cells: typeof this.bkCells = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const slots = this.bkDays[key] || [];
+      cells.push({ key, day: d.getDate(), inMonth: d.getMonth() === this.bkMonth, hasSlots: slots.length > 0 });
+    }
+    this.bkCells = cells;
+  }
+
+  loadBkAvailability() {
+    if (!this.b?.slug || !this.b?.bookings?.enabled) { return; }
+    const from = `${this.bkYear}-${String(this.bkMonth + 1).padStart(2, '0')}-01`;
+    const last = new Date(this.bkYear, this.bkMonth + 1, 0).getDate();
+    const to = `${this.bkYear}-${String(this.bkMonth + 1).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+    this.bkLoading = true;
+    this.api.get<any>('/public/businesses/' + this.b.slug + '/booking-availability', { from, to }).subscribe({
+      next: r => {
+        this.bkLoading = false;
+        this.bkDays = r?.days && typeof r.days === 'object' ? r.days : {};
+        this.buildBkCalendar();
+        if (this.bkSelectedDay) {
+          this.bkDaySlots = this.bkDays[this.bkSelectedDay] || [];
+        }
+      },
+      error: e => { this.bkLoading = false; this.toast.error(apiError(e)); },
+    });
+  }
+
+  selectBkDay(cell: { key: string; inMonth: boolean; hasSlots: boolean }) {
+    if (!cell.inMonth || !cell.hasSlots) { return; }
+    this.bkSelectedDay = cell.key;
+    this.bkDaySlots = this.bkDays[cell.key] || [];
+    this.bkForm.starts_at = ''; this.bkForm.ends_at = '';
+  }
+
+  pickSlot(s: { start: string; end: string }) {
+    this.bkForm.starts_at = s.start;
+    this.bkForm.ends_at = s.end;
+  }
+
+  slotLabel(iso: string): string {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    } catch { return iso; }
+  }
+
+  sendBooking() {
+    if (!this.b?.slug || !this.bkForm.starts_at) { return; }
+    this.bkSending = true;
+    const body: any = {
+      customer_name: this.bkForm.customer_name,
+      customer_email: this.bkForm.customer_email,
+      customer_phone: this.bkForm.customer_phone || null,
+      starts_at: this.bkForm.starts_at,
+      ends_at: this.bkForm.ends_at || null,
+      notes: this.bkForm.notes || null,
+    };
+    if (this.b.bookings?.require_party_size) {
+      body.party_size = +this.bkForm.party_size || null;
+    } else if (this.bkForm.party_size) {
+      body.party_size = +this.bkForm.party_size;
+    }
+    this.api.post<any>('/public/businesses/' + this.b.slug + '/bookings', body).subscribe({
+      next: r => {
+        this.bkSending = false;
+        this.bkDone = r?.message || this.b.bookings?.confirm_message || 'Prenotazione inviata.';
+        this.toast.ok(this.bkDone);
+        this.loadBkAvailability();
+      },
+      error: e => { this.bkSending = false; this.toast.error(apiError(e)); this.loadBkAvailability(); },
+    });
   }
 
   buildHours(rows: any[]) {

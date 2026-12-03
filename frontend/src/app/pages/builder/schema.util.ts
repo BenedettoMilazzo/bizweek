@@ -1,4 +1,4 @@
-/** Utilita' per lo schema JSON del builder (risoluzione $ref, valori predefiniti, rich text). */
+﻿/** Utilita' per lo schema JSON del builder (risoluzione $ref, valori predefiniti, rich text). */
 
 const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 export function nid(): string { let s = 'n_'; for (let i = 0; i < 10; i++) { s += ALNUM[Math.floor(Math.random() * ALNUM.length)]; } return s; }

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+﻿import { Component, OnDestroy, OnInit } from '@angular/core';
 import { COMMON } from './shared';
 import { SiteSettings } from '../core/site-settings.service';
 

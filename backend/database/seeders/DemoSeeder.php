@@ -75,7 +75,7 @@ class DemoSeeder extends Seeder
                 'name' => $name, 'short_description' => $short, 'category_id' => $cat($catSlug),
                 'location' => ['address_line' => $street, 'street_number' => $num, 'municipality_id' => $ct->id, 'postal_code' => '95100' === '' ? null : '951'.str_pad((string) (21 + $i), 2, '0', STR_PAD_LEFT), 'latitude' => $lat, 'longitude' => $lng],
                 'contacts' => ['phone' => '+39 095 000 00'.str_pad((string) $i, 2, '0', STR_PAD_LEFT), 'email' => 'info'.($i + 1).'@demo.insegna.test'],
-            ]);
+            ], true);
             $b->update(['settings' => ['demo' => true], 'description' => $short."\n\nQuesta e' un'attivita' DEMO creata per mostrare le funzionalita' della piattaforma: i dati non corrispondono a un'attivita' reale.",
                 'status' => 'published', 'published_at' => now()->subDays(60 - $i * 5), 'is_verified' => $i % 3 === 0, 'verified_at' => $i % 3 === 0 ? now() : null, 'popularity_score' => 100 - $i * 7,
                 'legal_name' => str_replace(' (DEMO)', '', $name).' S.r.l. (DEMO)', 'vat_number' => null]);
@@ -134,6 +134,7 @@ class DemoSeeder extends Seeder
         \App\Models\CmsPage::firstOrCreate(['slug' => 'chi-siamo'], ['title' => 'Chi siamo', 'status' => 'published', 'published_at' => now(), 'content' => ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Insegna e\' il portale delle attivita\' locali italiane con sito web integrato.']]]]]]);
 
         $this->call(DemoWebsiteSeeder::class);
+        $this->call(AccessDemoSeeder::class);
     }
 
     private function shade(string $hex, int $amt): string
