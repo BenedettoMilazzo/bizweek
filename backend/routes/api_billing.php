@@ -14,6 +14,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->prefix('subscription')->group(fun
     Route::get('features', [S::class, 'features']);
     Route::middleware('perm:business.billing.manage')->group(function () {
         Route::post('checkout', [S::class, 'checkout']);
+        Route::post('confirm', [S::class, 'confirm']);
         Route::post('change-plan', [S::class, 'changePlan']);
         Route::post('cancel', [S::class, 'cancel']);
         Route::post('resume', [S::class, 'resume']);

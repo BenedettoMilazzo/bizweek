@@ -55,6 +55,43 @@ class FollowService
         return BusinessFollow::withoutGlobalScopes()->where('business_id', $b->id)->count();
     }
 
+    /**
+     * Clienti (customer) che seguono la scheda attivita'.
+     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     */
+    public function listFollowers(Business $b, array $p = [])
+    {
+        $q = BusinessFollow::withoutGlobalScopes()
+            ->where('business_id', $b->id)
+            ->with(['user:id,first_name,last_name,email,avatar_path,created_at'])
+            ->orderByDesc('created_at');
+        if (! empty($p['q'])) {
+            $term = '%'.str_replace(['%', '_'], ['\\%', '\\_'], trim((string) $p['q'])).'%';
+            $q->whereHas('user', function ($u) use ($term) {
+                $u->where('first_name', 'like', $term)
+                    ->orWhere('last_name', 'like', $term)
+                    ->orWhere('email', 'like', $term)
+                    ->orWhereRaw("CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,'')) LIKE ?", [$term]);
+            });
+        }
+        $per = min(100, max(1, (int) ($p['per_page'] ?? 25)));
+        return $q->paginate($per)->through(function (BusinessFollow $f) {
+            $u = $f->user;
+            $name = $u ? trim(($u->first_name ?? '').' '.($u->last_name ?? '')) : '';
+            return [
+                'id' => $f->id,
+                'user_id' => $f->user_id,
+                'followed_at' => $f->created_at,
+                'notify' => (bool) $f->notify,
+                'name' => $name !== '' ? $name : ($u->email ?? 'Utente #'.$f->user_id),
+                'first_name' => $u->first_name ?? null,
+                'last_name' => $u->last_name ?? null,
+                'email' => $u->email ?? null,
+                'avatar_url' => $u?->avatar_url,
+            ];
+        });
+    }
+
     /** Schede seguite dal cliente, con ultimo aggiornamento e coupon attivi. */
     public function listForCustomer(User $u): array
     {
@@ -63,7 +100,8 @@ class FollowService
             return [];
         }
         $ids = $rows->pluck('business_id');
-        $biz = Business::with(['logo', 'primaryLocation.municipality', 'categories'])->whereIn('id', $ids)->get()->keyBy('id');
+        // withTrashed: la riga follow resta anche se la scheda e' soft-deleted; la UI mostra "non piu' pubblica".
+        $biz = Business::withTrashed()->with(['logo', 'primaryLocation.municipality', 'categories'])->whereIn('id', $ids)->get()->keyBy('id');
         $last = BusinessUpdate::withoutGlobalScopes()->whereIn('business_id', $ids)->whereNotNull('published_at')
             ->select('business_id', DB::raw('MAX(published_at) AS last_at'), DB::raw('COUNT(*) AS n'))->groupBy('business_id')->get()->keyBy('business_id');
         $coupons = BusinessCoupon::withoutGlobalScopes()->whereIn('business_id', $ids)->available()
@@ -75,9 +113,10 @@ class FollowService
                 return null;
             }
             $cat = $b->categories->firstWhere('pivot.is_primary', 1) ?? $b->categories->first();
+            $catSlug = $cat?->slug ?: 'attivita';
             return [
                 'business_id' => $b->id, 'name' => $b->name, 'slug' => $b->slug, 'status' => $b->status,
-                'url_path' => '/attivita/'.$b->slug, 'short_description' => $b->short_description,
+                'url_path' => '/attivita/'.$catSlug.'/'.$b->slug, 'short_description' => $b->short_description,
                 'logo' => $b->logo?->url, 'city' => $b->primaryLocation?->municipality?->name, 'category' => $cat?->name,
                 'followed_at' => $f->created_at, 'notify' => (bool) $f->notify,
                 'updates_count' => (int) ($last[$b->id]->n ?? 0), 'last_update_at' => $last[$b->id]->last_at ?? null,
@@ -111,7 +150,7 @@ class FollowService
         ]);
         if ($b->status === 'published') {
             $followers = User::whereIn('id', BusinessFollow::withoutGlobalScopes()->where('business_id', $b->id)->where('notify', 1)->select('user_id'))->get();
-            $this->notify->users($followers, 'business_update', $b->name.': '.$u->title, ['path' => '/area/cliente', 'business_slug' => $b->slug, 'update_id' => $u->id]);
+            $this->notify->users($followers, 'business_update', $b->name.': '.$u->title, ['path' => '/admin/cliente', 'business_slug' => $b->slug, 'update_id' => $u->id]);
         }
         return $u;
     }

@@ -236,7 +236,7 @@ export class CategoryComponent implements OnInit {
       this.slug = p.get('slug')!;
       this.loaded = false; this.missing = false; this.cat = null; this.items = [];
       this.api.get<any>('/public/categories/' + this.slug).subscribe({
-        next: c => { this.cat = c; this.seo.set({ title: c.category.seo_title || c.category.name + ' in Italia', description: c.category.seo_description || c.category.description, path: '/categorie/' + this.slug }); this.load(1); },
+        next: c => { this.cat = c; this.seo.set({ title: c.category.name, description: c.category.seo_description || c.category.description, path: '/categorie/' + this.slug }); this.load(1); },
         error: () => { this.missing = true; this.seo.status(404); this.seo.set({ title: 'Categoria non trovata', noindex: true }); },
       });
     });
@@ -494,7 +494,7 @@ export class CmsComponent implements OnInit {
         this.html = this.san.sanitize(1, this.render(p.content)) || '';
         this.faqItems = this.extractFaq(p.content);
         this.aboutBlocks = this.extractAbout(p.content);
-        this.seo.set({ title: p.seo_title || p.title, description: p.seo_description || this.lead, path });
+        this.seo.set({ title: p.title, description: p.seo_description || this.lead, path });
       },
       error: () => { this.missing = true; this.seo.status(404); },
     });

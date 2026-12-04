@@ -271,6 +271,46 @@ type SidebarItem = { key: string; label: string; icon: string };
     </div>
   </ng-container>
 
+  <!-- ===== MAIL / SMTP ===== -->
+  <ng-container *ngIf="kind === 'mail'">
+    <div class="alert alert-light border mb-3">
+      <div class="fw-semibold mb-1">Email transazionali</div>
+      <div class="fs-7 text-muted mb-0">SMTP e mittente per reset password, inviti, notifiche e messaggi di sistema. Se l'host e' vuoto resta in uso la configurazione del file <code>.env</code>. Porta 465 richiede cifratura SSL; porta 587 di solito TLS.</div>
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-7" *ngIf="hasAny(mailSmtpKeys)">
+        <div class="gateway-card" [class.on]="!!model['mail.host'] || model['mail.mailer'] === 'smtp'">
+          <div class="head">
+            <lucide-icon name="server" [size]="20" class="text-primary"></lucide-icon>
+            <div class="fw-bold">Server SMTP</div>
+            <span class="badge-mode ms-auto">{{ model['mail.encryption'] || 'tls' }} · {{ model['mail.port'] || 587 }}</span>
+          </div>
+          <div class="row g-2">
+            <div class="col-md-6" *ngFor="let k of mailSmtpKeys">
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-5" *ngIf="hasAny(mailFromKeys)">
+        <div class="gateway-card" [class.on]="!!model['mail.from_address']">
+          <div class="head">
+            <lucide-icon name="mail" [size]="20" class="text-primary"></lucide-icon>
+            <div class="fw-bold">Mittente</div>
+          </div>
+          <div class="row g-2">
+            <div class="col-12" *ngFor="let k of mailFromKeys">
+              <ng-container *ngIf="fieldMap[k] as f"><ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: f }"></ng-container></ng-container>
+            </div>
+          </div>
+          <div class="form-text fs-8 mt-2" *ngIf="model['mail.from_address']">
+            Anteprima: <strong>{{ model['mail.from_name'] || siteName }}</strong> &lt;{{ model['mail.from_address'] }}&gt;
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
   <!-- ===== PAYMENTS ===== -->
   <ng-container *ngIf="kind === 'payments'">
     <div class="alert alert-light border mb-3">
@@ -284,7 +324,7 @@ type SidebarItem = { key: string; label: string; icon: string };
     </div>
     <div class="row g-3">
       <div class="col-md-6 col-xl-4" *ngIf="hasAny(stripeKeys)">
-        <div class="gateway-card" [class.on]="model['payments.enabled'] !== false">
+        <div class="gateway-card" [class.on]="!!model['payments.stripe_enabled']">
           <div class="head">
             <lucide-icon name="credit-card" [size]="20" class="text-primary"></lucide-icon>
             <div class="fw-bold">Stripe</div>
@@ -535,7 +575,7 @@ type SidebarItem = { key: string; label: string; icon: string };
   `,
 })
 export class SettingsStudiosComponent implements OnChanges {
-  @Input() kind: 'seo' | 'google' | 'payments' | 'branding' | 'general' | 'social' = 'seo';
+  @Input() kind: 'seo' | 'google' | 'payments' | 'branding' | 'general' | 'social' | 'mail' = 'seo';
   @Input() fields: Field[] = [];
   @Input() model: Record<string, any> = {};
   @Input() siteName = 'BizWeek';
@@ -576,8 +616,11 @@ export class SettingsStudiosComponent implements OnChanges {
   googleExtraKeys = ['google.oauth_enabled', 'google.oauth_client_id', 'google.oauth_client_secret', 'google.geocoding_api_key', 'google.timezone_api_key', 'google.youtube_api_key'];
   googleConsoleKeys = ['google.search_console_property', 'google.tag_manager_server_key'];
 
+  mailSmtpKeys = ['mail.mailer', 'mail.host', 'mail.port', 'mail.encryption', 'mail.username', 'mail.password'];
+  mailFromKeys = ['mail.from_address', 'mail.from_name'];
+
   paymentsGeneralKeys = ['payments.default_gateway', 'payments.currency', 'payments.statement_descriptor', 'payments.enabled', 'billing.vat_rate', 'billing.grace_days', 'billing.invoice_prefix'];
-  stripeKeys = ['stripe.mode', 'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret', 'stripe.tax_rate_id'];
+  stripeKeys = ['payments.stripe_enabled', 'stripe.mode', 'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret', 'stripe.tax_rate_id'];
   paypalKeys = ['payments.paypal_enabled', 'paypal.mode', 'paypal.client_id', 'paypal.client_secret', 'paypal.webhook_id'];
   nexiKeys = ['payments.nexi_enabled', 'nexi.mode', 'nexi.merchant_code', 'nexi.terminal_id', 'nexi.api_key', 'nexi.mac_key'];
   bankKeys = ['payments.bank_enabled', 'payments.bank_holder', 'payments.bank_iban', 'payments.bank_bic', 'payments.bank_bank_name', 'payments.bank_instructions'];

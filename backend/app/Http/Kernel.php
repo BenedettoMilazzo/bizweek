@@ -65,6 +65,7 @@ class Kernel extends HttpKernel
         'section' => \App\Http\Middleware\RequireSection::class,
         'level' => \App\Http\Middleware\RequireAccessLevel::class,
         'feature' => \App\Http\Middleware\RequireFeature::class,
+        'subscription' => \App\Http\Middleware\RequireBusinessSubscription::class,
         'auth' => \App\Http\Middleware\Authenticate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'auth.session' => \Illuminate\Session\Middleware\AuthenticateSession::class,

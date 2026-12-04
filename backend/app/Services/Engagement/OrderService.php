@@ -9,12 +9,14 @@ use App\Models\BusinessOrder;
 use App\Models\BusinessOrderItem;
 use App\Models\BusinessProduct;
 use App\Models\User;
+use App\Notifications\OrderReceiptNotification;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 
 /**
- * Ordini dai cataloghi delle attivita'. Nessun pagamento online: l'ordine e' una richiesta che l'attivita'
- * conferma, prepara e chiude (pagamento al ritiro/consegna, fuori piattaforma).
+ * Ordini dai cataloghi delle attivita'. Con bonifico/contante invia email riepilogativa brandizzata.
  */
 class OrderService
 {
@@ -66,12 +68,15 @@ class OrderService
             }
             $coupon = $this->coupons->resolveForOrder($b, $data['coupon_code'] ?? null, $subtotal);
             $discount = $coupon ? $coupon->discountFor($subtotal) : 0;
+            $paymentMethod = $this->resolvePaymentMethod($b, $data['payment_method'] ?? null);
             $order = BusinessOrder::withoutGlobalScopes()->create([
                 'number' => 'TMP-'.bin2hex(random_bytes(6)),
                 'business_id' => $b->id, 'user_id' => $customer->id,
                 'customer_name' => $customer->full_name ?: $customer->email, 'customer_email' => $customer->email,
                 'customer_phone' => $data['phone'] ?? $customer->phone,
                 'status' => 'pending', 'fulfilment' => $data['fulfilment'] ?? 'pickup',
+                'payment_method' => $paymentMethod,
+                'payment_status' => 'pending',
                 'delivery_address' => ($data['fulfilment'] ?? 'pickup') === 'delivery' ? ($data['delivery_address'] ?? null) : null,
                 'notes' => $data['notes'] ?? null,
                 'subtotal_cents' => $subtotal, 'discount_cents' => $discount, 'total_cents' => max(0, $subtotal - $discount),
@@ -86,8 +91,12 @@ class OrderService
             }
             return $order;
         });
-        $this->notify->businessMembers($b, 'business.orders.manage', 'order_received', 'Nuovo ordine '.$order->number, ['path' => '/area/ordini', 'order_id' => $order->id]);
-        return $order->fresh('items');
+        $this->notify->businessMembers($b, 'business.orders.manage', 'order_received', 'Nuovo ordine '.$order->number, ['path' => '/admin/ordini', 'order_id' => $order->id]);
+        $order = $order->fresh('items');
+        if ($order->isOfflinePayment()) {
+            $this->sendReceipt($order, $b, 'placed');
+        }
+        return $order;
     }
 
     // ---------------- attivita' ("Ordini ricevuti")
@@ -115,17 +124,74 @@ class OrderService
         if (! in_array($status, self::TRANSITIONS[$o->status] ?? [], true)) {
             throw ApiException::conflict('INVALID_TRANSITION', 'Non puoi passare da "'.self::LABELS[$o->status].'" a "'.(self::LABELS[$status] ?? $status).'"');
         }
+        $wasPaid = ($o->payment_status === 'paid');
         DB::transaction(function () use ($o, $status, $note) {
-            $o->update(['status' => $status, 'status_changed_at' => now()] + ($note !== null ? ['business_note' => $note] : []));
+            $payload = ['status' => $status, 'status_changed_at' => now()] + ($note !== null ? ['business_note' => $note] : []);
+            if (in_array($status, ['confirmed', 'ready', 'completed'], true) && $o->payment_status !== 'paid') {
+                $payload['payment_status'] = 'paid';
+                $payload['paid_at'] = $o->paid_at ?: now();
+            }
             if (in_array($status, BusinessOrder::VOID, true)) {
                 $this->releaseCoupon($o);
             }
+            $o->update($payload);
         });
         $this->audit->log('business.order.status', $o, [], ['status' => $status], $b->id);
+        $o = $o->fresh('items');
         if ($o->user_id) {
-            $this->notify->user(User::find($o->user_id), 'order_status', 'Ordine '.$o->number.': '.self::LABELS[$status], ['path' => '/area/cliente/ordini', 'order_id' => $o->id]);
+            $this->notify->user(User::find($o->user_id), 'order_status', 'Ordine '.$o->number.': '.self::LABELS[$status], ['path' => '/admin/cliente/ordini', 'order_id' => $o->id]);
         }
-        return $o->fresh('items');
+        if (! $wasPaid && $o->payment_status === 'paid' && $o->isOfflinePayment()) {
+            $this->sendReceipt($o, $b, 'paid');
+        }
+        return $o;
+    }
+
+    /** Metodi accettati: bank_transfer, cash (+ eventuali online per estensione futura). */
+    private function resolvePaymentMethod(Business $b, mixed $raw): string
+    {
+        $method = strtolower(trim((string) ($raw ?? '')));
+        $aliases = [
+            'bank' => 'bank_transfer', 'bonifico' => 'bank_transfer', 'sepa' => 'bank_transfer',
+            'contante' => 'cash', 'contanti' => 'cash',
+        ];
+        $method = $aliases[$method] ?? $method;
+        $allowed = ['bank_transfer', 'cash', 'stripe', 'paypal', 'nexi', 'other'];
+        if ($method !== '' && in_array($method, $allowed, true)) {
+            return $method;
+        }
+        $pay = (array) (($b->settings['payments'] ?? []) ?: []);
+        if (! empty($pay['bank_transfer_enabled'])) {
+            return 'bank_transfer';
+        }
+        if (! empty($pay['cash_enabled'])) {
+            return 'cash';
+        }
+
+        return 'cash';
+    }
+
+    /** @param  'placed'|'paid'  $kind */
+    private function sendReceipt(BusinessOrder $order, Business $b, string $kind): void
+    {
+        $email = trim((string) ($order->customer_email ?: ''));
+        if ($email === '') {
+            return;
+        }
+        try {
+            $user = $order->user_id ? User::find($order->user_id) : null;
+            $notification = new OrderReceiptNotification($order, $b, $kind);
+            if ($user) {
+                $user->notify($notification);
+            } else {
+                Notification::route('mail', $email)->notify($notification);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Email riepilogo ordine non inviata: '.$e->getMessage(), [
+                'order_id' => $order->id,
+                'kind' => $kind,
+            ]);
+        }
     }
 
     private function findForBusiness(Business $b, int $id): BusinessOrder
@@ -164,7 +230,7 @@ class OrderService
         });
         $b = Business::find($o->business_id);
         if ($b) {
-            $this->notify->businessMembers($b, 'business.orders.manage', 'order_cancelled', 'Ordine '.$o->number.' annullato dal cliente', ['path' => '/area/ordini', 'order_id' => $o->id]);
+            $this->notify->businessMembers($b, 'business.orders.manage', 'order_cancelled', 'Ordine '.$o->number.' annullato dal cliente', ['path' => '/admin/ordini', 'order_id' => $o->id]);
         }
         return $o->fresh(['items', 'business:id,name,slug']);
     }

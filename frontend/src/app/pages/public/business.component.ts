@@ -6,6 +6,7 @@ import { COMMON, SHARED } from '../../shared/shared';
 import { ApiService, apiError } from '../../core/api.service';
 import { SeoService } from '../../core/seo.service';
 import { AuthService } from '../../core/auth.service';
+import { FollowStatusService } from '../../core/follow-status.service';
 import { RecaptchaService } from '../../core/recaptcha.service';
 import { SiteSettings } from '../../core/site-settings.service';
 import { ToastService } from '../../core/toast.service';
@@ -72,13 +73,20 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
     }
     .short { color: #64748B; margin: 0; line-height: 1.5; text-align: justify; text-justify: inter-word; }
     .actions {
-      display: flex; flex-wrap: wrap; gap: .5rem;
+      display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
       margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #F1F5F9;
     }
     .actions .btn {
       border-radius: .8rem; font-weight: 650; font-size: .875rem;
       display: inline-flex; align-items: center; gap: .35rem;
       padding: .5rem .95rem;
+    }
+    .actions-views {
+      margin-left: auto;
+      color: #64748B;
+      font-size: .875rem;
+      display: inline-flex; align-items: center; gap: .35rem;
+      white-space: nowrap;
     }
     .tabs-bar {
       position: sticky; top: 76px; z-index: 40;
@@ -234,10 +242,11 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
               {{ b.name }}
               <lucide-icon *ngIf="b.is_verified" name="badge-check" class="text-primary" [size]="22"></lucide-icon>
             </h1>
-            <div class="mb-2" *ngIf="b.reviews_count">
-              <ins-stars [value]="b.rating_avg"></ins-stars>
-              <strong>{{ b.rating_avg | number:'1.1-1' }}</strong>
-              <span class="text-muted">({{ b.reviews_count }} recensioni)</span>
+            <div class="mb-2 d-flex flex-wrap align-items-center gap-2" *ngIf="b.google_rating != null">
+              <ins-stars [value]="b.google_rating"></ins-stars>
+              <strong>{{ b.google_rating | number:'1.1-1' }}</strong>
+              <span class="text-muted" *ngIf="b.google_reviews_count">({{ b.google_reviews_count }} recensioni)</span>
+              <span class="badge-pill" style="background:rgba(66,133,244,.12);color:#4285F4">Google</span>
             </div>
             <p class="short" *ngIf="b.short_description">{{ b.short_description }}</p>
           </div>
@@ -249,6 +258,21 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
           <a *ngIf="b.primary_location?.lat != null" class="btn btn-outline-secondary" target="_blank" rel="noopener" [href]="'https://www.google.com/maps/dir/?api=1&destination=' + b.primary_location.lat + ',' + b.primary_location.lng" (click)="track('directions_click')"><lucide-icon name="navigation" [size]="16"></lucide-icon> Indicazioni</a>
           <a *ngIf="websiteUrl" class="btn btn-outline-secondary" [href]="websiteUrl" target="_blank" rel="noopener" (click)="track('website_click')" title="Sito web"><lucide-icon name="globe" [size]="16"></lucide-icon></a>
           <button type="button" class="btn btn-outline-secondary" (click)="share()"><lucide-icon name="share-2" [size]="16"></lucide-icon></button>
+          <ng-container *ngIf="auth.user$ | async as u">
+            <button type="button" class="btn" [class.btn-primary]="!following" [class.btn-outline-primary]="following"
+              *ngIf="canFollow" (click)="toggleFollow()" [disabled]="followBusy">
+              <lucide-icon name="heart-handshake" [size]="16"></lucide-icon>
+              {{ following ? 'Seguita' : 'Segui' }}
+            </button>
+          </ng-container>
+          <a *ngIf="!(auth.user$ | async)" class="btn btn-outline-primary" routerLink="/accedi" [queryParams]="{ r: path }">
+            <lucide-icon name="heart-handshake" [size]="16"></lucide-icon> Segui
+          </a>
+          <span class="actions-views" *ngIf="b.listing_views_total != null" title="Visite totali della scheda">
+            <lucide-icon name="eye" [size]="14"></lucide-icon>
+            <strong class="text-body">{{ b.listing_views_total | number }}</strong>
+            <span>{{ b.listing_views_total === 1 ? 'visita' : 'visite' }}</span>
+          </span>
         </div>
       </div>
     </div>
@@ -380,10 +404,11 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
       <div class="pane" [class.active]="tab === 'prenota'">
         <div class="row g-4">
           <div class="col-lg-8">
-            <section class="panel" *ngIf="b.bookings?.enabled; else prenotaMsg">
+            <section class="panel">
               <h2><lucide-icon name="calendar" [size]="18"></lucide-icon> Prenota</h2>
               <p class="text-muted fs-7 mb-3" *ngIf="b.bookings?.intro">{{ b.bookings.intro }}</p>
-              <p class="text-muted fs-7 mb-3" *ngIf="!b.bookings?.intro">Scegli giorno e orario, poi completa i tuoi dati.</p>
+              <p class="text-muted fs-7 mb-3" *ngIf="!b.bookings?.intro">Scegli giorno e orario sul calendario, poi completa i tuoi dati.</p>
+              <p class="text-muted fs-7 mb-3" *ngIf="!b.bookings?.enabled">La richiesta verra' inviata all'attivita', che ti ricontattera' per confermare.</p>
 
               <div class="bk-success mb-3" *ngIf="bkDone">
                 <strong class="d-block mb-1"><lucide-icon name="circle-check" [size]="16"></lucide-icon> Richiesta inviata</strong>
@@ -434,7 +459,7 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
                       <input class="form-control" name="bkphone" [(ngModel)]="bkForm.customer_phone" maxlength="40">
                     </div>
                   </div>
-                  <div class="col-md-6" *ngIf="b.bookings?.require_party_size">
+                  <div class="col-md-6" *ngIf="needsPartySize">
                     <label class="form-label">Persone *</label>
                     <div class="ins-input-icon"><span class="ico"><lucide-icon name="users" [size]="16"></lucide-icon></span>
                       <input class="form-control" type="number" name="bkparty" [(ngModel)]="bkForm.party_size" required min="1" [max]="b.bookings?.max_party_size || 20">
@@ -447,29 +472,12 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
                     </div>
                   </div>
                   <div class="col-12">
-                    <button class="btn btn-primary" type="submit" [disabled]="bkSending">{{ bkSending ? 'Invio…' : 'Conferma prenotazione' }}</button>
+                    <button class="btn btn-primary" type="submit" [disabled]="bkSending">{{ bkSending ? 'Invio…' : (b.bookings?.enabled ? 'Conferma prenotazione' : 'Invia richiesta') }}</button>
+                    <p class="fs-8 text-muted mt-2 mb-0" *ngIf="captcha.enabled">Protetto da reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Termini</a></p>
                   </div>
                 </form>
               </ng-container>
             </section>
-            <ng-template #prenotaMsg>
-              <section class="panel">
-                <h2><lucide-icon name="calendar" [size]="18"></lucide-icon> Richiedi prenotazione / contatto</h2>
-                <p class="text-muted fs-7 mb-3">Compila il modulo: l'attivita' ricevera' il messaggio e ti ricontattera'.</p>
-                <form (ngSubmit)="sendMessage()" class="row g-3">
-                  <div class="col-md-6"><label class="form-label">Nome *</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="16"></lucide-icon></span><input class="form-control" name="mname" [(ngModel)]="msg.name" required maxlength="120"></div></div>
-                  <div class="col-md-6"><label class="form-label">Email *</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="mail" [size]="16"></lucide-icon></span><input class="form-control" type="email" name="memail" [(ngModel)]="msg.email" required maxlength="191"></div></div>
-                  <div class="col-md-6"><label class="form-label">Telefono</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="phone" [size]="16"></lucide-icon></span><input class="form-control" name="mphone" [(ngModel)]="msg.phone" maxlength="40"></div></div>
-                  <div class="col-md-6"><label class="form-label">Oggetto</label><div class="ins-input-icon"><span class="ico"><lucide-icon name="tag" [size]="16"></lucide-icon></span><input class="form-control" name="msubject" [(ngModel)]="msg.subject" maxlength="150" placeholder="Es. Prenotazione, preventivo..."></div></div>
-                  <div class="col-12"><label class="form-label">Messaggio *</label>
-                    <div class="ins-input-icon tall"><span class="ico"><lucide-icon name="file-text" [size]="16"></lucide-icon></span>
-                      <textarea class="form-control" rows="5" name="mbody" [(ngModel)]="msg.body" required minlength="10" maxlength="4000"></textarea>
-                    </div>
-                  </div>
-                  <div class="col-12"><button class="btn btn-primary" type="submit" [disabled]="msgSending">{{ msgSending ? 'Invio…' : 'Invia richiesta' }}</button></div>
-                </form>
-              </section>
-            </ng-template>
           </div>
           <aside class="col-lg-4"><ng-container *ngTemplateOutlet="sideContacts"></ng-container></aside>
         </div>
@@ -490,7 +498,10 @@ type TabKey = 'profilo' | 'gallery' | 'servizi' | 'recensioni' | 'prenota' | 'co
                 <div class="col-12"><label class="form-label">Messaggio *</label>
                   <textarea class="form-control" rows="5" name="cbody" [(ngModel)]="msg.body" required minlength="10" maxlength="4000"></textarea>
                 </div>
-                <div class="col-12"><button class="btn btn-primary" type="submit" [disabled]="msgSending">{{ msgSending ? 'Invio…' : 'Invia messaggio' }}</button></div>
+                <div class="col-12">
+                  <button class="btn btn-primary" type="submit" [disabled]="msgSending">{{ msgSending ? 'Invio…' : 'Invia messaggio' }}</button>
+                  <p class="fs-8 text-muted mt-2 mb-0" *ngIf="captcha.enabled">Protetto da reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Termini</a></p>
+                </div>
               </form>
             </section>
             <div class="fs-7 text-muted px-1">Informazioni errate? <a class="cursor-pointer" (click)="report()">Segnala</a></div>
@@ -552,7 +563,7 @@ export class BusinessComponent implements OnInit {
   minReview = 20;
   tab: TabKey = 'profilo';
   crumbs: { label: string; link?: string }[] = [];
-  tabs: { key: TabKey; label: string; icon: string }[] = [
+  private allTabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'profilo', label: 'Profilo', icon: 'store' },
     { key: 'gallery', label: 'Gallery', icon: 'images' },
     { key: 'servizi', label: 'Servizi', icon: 'briefcase' },
@@ -560,8 +571,12 @@ export class BusinessComponent implements OnInit {
     { key: 'prenota', label: 'Prenota', icon: 'calendar' },
     { key: 'contatti', label: 'Contatti', icon: 'contact' },
   ];
+  tabs: { key: TabKey; label: string; icon: string }[] = [...this.allTabs];
   msg: any = { name: '', email: '', phone: '', subject: '', body: '' };
   msgSending = false;
+  following = false;
+  followBusy = false;
+  canFollow = false;
 
   bkWeekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
   bkYear = new Date().getFullYear();
@@ -578,14 +593,23 @@ export class BusinessComponent implements OnInit {
   constructor(
     private api: ApiService, private route: ActivatedRoute, private seo: SeoService,
     private san: DomSanitizer, public auth: AuthService, private toast: ToastService,
-    private captcha: RecaptchaService, private settings: SiteSettings,
+    public captcha: RecaptchaService, private settings: SiteSettings,
+    private follows: FollowStatusService,
   ) {
     this.minReview = settings.get('reviews.min_length', 20);
+    if (this.auth.isBrowser) { void this.captcha.ensureLoaded(); }
+  }
+
+  get needsPartySize(): boolean {
+    if (this.b?.bookings?.require_party_size) { return true; }
+    const slug = (this.b?.primary_category?.slug || '') + ' ' + (this.b?.primary_category?.name || '');
+    return /ristoraz|food|ristorant|bar|pizzer|trattor|oster|pub|birr|enotec/i.test(slug);
   }
 
   get bkMonthLabel(): string {
     return new Date(this.bkYear, this.bkMonth, 1).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
   }
+
   get bkSelectedDayLabel(): string {
     if (!this.bkSelectedDay) { return ''; }
     const [y, m, d] = this.bkSelectedDay.split('-').map(Number);
@@ -620,8 +644,10 @@ export class BusinessComponent implements OnInit {
       this.api.get<any>('/public/businesses/' + slug).subscribe({
         next: b => {
           this.b = b; this.path = b.url_path;
+          this.applyPublicTabs(b);
           this.hours = this.buildHours(b.opening_hours || []);
-          if (b.bookings?.enabled) { this.buildBkCalendar(); }
+          this.buildBkCalendar();
+          this.loadBkAvailability();
           this.crumbs = [
             ...(b.primary_category ? [{ label: b.primary_category.name, link: '/categorie/' + b.primary_category.slug }] : [{ label: "Attivita'", link: '/attivita' }]),
             { label: b.name },
@@ -634,22 +660,45 @@ export class BusinessComponent implements OnInit {
               : `https://www.openstreetmap.org/export/embed.html?bbox=${l.lng - 0.006},${l.lat - 0.004},${l.lng + 0.006},${l.lat + 0.004}&marker=${l.lat},${l.lng}`);
           }
           this.seo.set({
-            title: b.seo?.title || `${b.name} - ${b.primary_category?.name || ''} a ${l?.city || ''}`,
+            title: b.name,
             description: b.seo?.description || b.short_description,
             path: b.url_path, image: b.cover || b.logo, jsonLd: b.json_ld, noindex: b.seo?.noindex,
             ogTitle: b.seo?.og_title, ogDescription: b.seo?.og_description,
             twitterTitle: b.seo?.twitter_title, twitterDescription: b.seo?.twitter_description,
           });
           if (this.auth.isBrowser) { this.track('listing_view'); }
+          this.refreshFollowState();
         },
         error: () => { this.notFound = true; this.seo.status(404); this.seo.set({ title: 'Attivita\' non trovata', noindex: true }); },
       });
     });
   }
 
+  /** Filtra Prenota/Contatti in base a public_tabs (default: visibili). */
+  private applyPublicTabs(b: any) {
+    const pt = b?.public_tabs || {};
+    const showBooking = this.publicTabOn(pt.booking);
+    const showContacts = this.publicTabOn(pt.contacts);
+    this.tabs = this.allTabs.filter(t => {
+      if (t.key === 'prenota') { return showBooking; }
+      if (t.key === 'contatti') { return showContacts; }
+      return true;
+    });
+    if (!this.tabs.some(t => t.key === this.tab)) {
+      this.tab = 'profilo';
+    }
+  }
+
+  /** true se la tab e' visibile (default on quando il flag manca). */
+  private publicTabOn(v: any): boolean {
+    if (v === false || v === 0 || v === '0' || v === 'false') { return false; }
+    if (v === true || v === 1 || v === '1' || v === 'true') { return true; }
+    return true;
+  }
+
   setTab(key: TabKey) {
     this.tab = key;
-    if (key === 'prenota' && this.b?.bookings?.enabled) {
+    if (key === 'prenota') {
       this.loadBkAvailability();
     }
     if (typeof window !== 'undefined') {
@@ -688,7 +737,7 @@ export class BusinessComponent implements OnInit {
   }
 
   loadBkAvailability() {
-    if (!this.b?.slug || !this.b?.bookings?.enabled) { return; }
+    if (!this.b?.slug) { return; }
     const from = `${this.bkYear}-${String(this.bkMonth + 1).padStart(2, '0')}-01`;
     const last = new Date(this.bkYear, this.bkMonth + 1, 0).getDate();
     const to = `${this.bkYear}-${String(this.bkMonth + 1).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
@@ -696,7 +745,11 @@ export class BusinessComponent implements OnInit {
     this.api.get<any>('/public/businesses/' + this.b.slug + '/booking-availability', { from, to }).subscribe({
       next: r => {
         this.bkLoading = false;
-        this.bkDays = r?.days && typeof r.days === 'object' ? r.days : {};
+        const days = r?.days && typeof r.days === 'object' ? r.days : {};
+        this.bkDays = days;
+        if (r?.config) {
+          this.b.bookings = { ...(this.b.bookings || {}), ...r.config };
+        }
         this.buildBkCalendar();
         if (this.bkSelectedDay) {
           this.bkDaySlots = this.bkDays[this.bkSelectedDay] || [];
@@ -727,30 +780,59 @@ export class BusinessComponent implements OnInit {
 
   async sendBooking() {
     if (!this.b?.slug || !this.bkForm.starts_at) { return; }
-    this.bkSending = true;
-    let headers: Record<string, string> = {};
-    try { headers = await this.captcha.headers('booking'); } catch (e: any) { this.toast.error(e.message); this.bkSending = false; return; }
-    const body: any = {
-      customer_name: this.bkForm.customer_name,
-      customer_email: this.bkForm.customer_email,
-      customer_phone: this.bkForm.customer_phone || null,
-      starts_at: this.bkForm.starts_at,
-      ends_at: this.bkForm.ends_at || null,
-      notes: this.bkForm.notes || null,
-    };
-    if (this.b.bookings?.require_party_size) {
-      body.party_size = +this.bkForm.party_size || null;
-    } else if (this.bkForm.party_size) {
-      body.party_size = +this.bkForm.party_size;
+    if (this.needsPartySize && !(+this.bkForm.party_size > 0)) {
+      this.toast.error('Indica il numero di persone');
+      return;
     }
-    this.api.post<any>('/public/businesses/' + this.b.slug + '/bookings', body, headers).subscribe({
+    this.bkSending = true;
+
+    // Agenda attiva: prenotazione strutturata. Altrimenti richiesta via messaggio con giorno/orario.
+    if (this.b.bookings?.enabled) {
+      let headers: Record<string, string> = {};
+      try { headers = await this.captcha.headers('booking'); } catch (e: any) { this.toast.error(e.message); this.bkSending = false; return; }
+      const body: any = {
+        customer_name: this.bkForm.customer_name,
+        customer_email: this.bkForm.customer_email,
+        customer_phone: this.bkForm.customer_phone || null,
+        starts_at: this.bkForm.starts_at,
+        ends_at: this.bkForm.ends_at || null,
+        notes: this.bkForm.notes || null,
+      };
+      if (this.needsPartySize || this.bkForm.party_size) {
+        body.party_size = +this.bkForm.party_size || null;
+      }
+      this.api.post<any>('/public/businesses/' + this.b.slug + '/bookings', body, headers).subscribe({
+        next: r => {
+          this.bkSending = false;
+          this.bkDone = r?.message || this.b.bookings?.confirm_message || 'Prenotazione inviata.';
+          this.toast.ok(this.bkDone);
+          this.loadBkAvailability();
+        },
+        error: e => { this.bkSending = false; this.toast.error(apiError(e)); this.loadBkAvailability(); },
+      });
+      return;
+    }
+
+    let headers: Record<string, string> = {};
+    try { headers = await this.captcha.headers('contact'); } catch (e: any) { this.toast.error(e.message); this.bkSending = false; return; }
+    const when = this.slotLabel(this.bkForm.starts_at);
+    const day = this.bkSelectedDayLabel || this.bkSelectedDay;
+    const party = this.needsPartySize ? `\nPersone: ${this.bkForm.party_size}` : '';
+    const notes = this.bkForm.notes ? `\n\nNote:\n${this.bkForm.notes}` : '';
+    const payload = {
+      name: this.bkForm.customer_name,
+      email: this.bkForm.customer_email,
+      phone: this.bkForm.customer_phone || null,
+      subject: 'Richiesta prenotazione',
+      body: `Preferenza: ${day} alle ${when}${party}${notes}`,
+    };
+    this.api.post<any>('/public/businesses/' + this.b.slug + '/messages', payload, headers).subscribe({
       next: r => {
         this.bkSending = false;
-        this.bkDone = r?.message || this.b.bookings?.confirm_message || 'Prenotazione inviata.';
+        this.bkDone = r?.message || this.b.bookings?.confirm_message || 'Richiesta inviata. L\'attivita\' ti ricontattera\' per confermare.';
         this.toast.ok(this.bkDone);
-        this.loadBkAvailability();
       },
-      error: e => { this.bkSending = false; this.toast.error(apiError(e)); this.loadBkAvailability(); },
+      error: e => { this.bkSending = false; this.toast.error(apiError(e)); },
     });
   }
 
@@ -764,7 +846,48 @@ export class BusinessComponent implements OnInit {
   }
 
   digits(s: string) { return (s || '').replace(/\D/g, ''); }
-  track(type: string) { if (this.b && this.auth.isBrowser) { this.api.post('/public/businesses/' + this.b.slug + '/events', { type, source: 'portal' }).subscribe({ error: () => {} }); } }
+
+  private refreshFollowState() {
+    this.canFollow = false;
+    this.following = false;
+    if (!this.b?.id || !this.auth.isBrowser) { return; }
+    if (!this.auth.user) { return; }
+    // Titoli e clienti possono seguire; staff backoffice no (non e' il caso d'uso).
+    this.canFollow = !this.auth.isAdmin;
+    if (!this.canFollow) { return; }
+    this.follows.ensure().subscribe({
+      next: () => { this.following = this.follows.isFollowing(this.b.id); },
+      error: () => { this.following = false; },
+    });
+  }
+
+  toggleFollow() {
+    if (!this.b || this.followBusy || !this.canFollow) { return; }
+    this.followBusy = true;
+    if (this.following) {
+      this.api.delete('/me/follows/' + this.b.id).subscribe({
+        next: () => {
+          this.followBusy = false;
+          this.following = false;
+          this.follows.setFollowing(this.b.id, false);
+          this.toast.ok('Non segui piu\' ' + this.b.name);
+        },
+        error: e => { this.followBusy = false; this.toast.error(apiError(e)); },
+      });
+      return;
+    }
+    this.api.post('/me/follows', { business_id: this.b.id, slug: this.b.slug }).subscribe({
+      next: () => {
+        this.followBusy = false;
+        this.following = true;
+        this.follows.setFollowing(this.b.id, true);
+        this.toast.ok('Ora segui ' + this.b.name);
+      },
+      error: e => { this.followBusy = false; this.toast.error(apiError(e)); },
+    });
+  }
+
+  track(type: string) { if (this.b && this.auth.isBrowser) { let geo: any = {}; try { geo = JSON.parse(localStorage.getItem('ins_visitor_geo') || '{}'); } catch {} this.api.post('/public/businesses/' + this.b.slug + '/events', { type, source: 'portal', latitude: geo.latitude, longitude: geo.longitude }).subscribe({ error: () => {} }); } }
   share() {
     this.track('share_click');
     const url = location.href;

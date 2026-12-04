@@ -92,8 +92,8 @@ Route::prefix('v1')->group(function () {
         // area gestionale: richiede l'header X-Business-Id
         Route::middleware('tenant')->group(function () {
             Route::get('businesses/{id}', [BusinessesController::class, 'show']);
-            Route::post('businesses/{id}/submit', [BusinessesController::class, 'submit'])->middleware('perm:business.publication.manage');
-            Route::post('businesses/{id}/unpublish', [BusinessesController::class, 'unpublish'])->middleware('perm:business.publication.manage');
+            Route::post('businesses/{id}/submit', [BusinessesController::class, 'submit'])->middleware(['perm:business.publication.manage', 'subscription']);
+            Route::post('businesses/{id}/unpublish', [BusinessesController::class, 'unpublish'])->middleware(['perm:business.publication.manage', 'subscription']);
             Route::get('businesses/{id}/revisions', [BusinessesController::class, 'revisions']);
             // team dell'attivita': solo staff di piattaforma (admin/editor). Il livello user non elenca ne' gestisce i membri.
             Route::middleware('level:admin,editor')->group(function () {
@@ -106,49 +106,51 @@ Route::prefix('v1')->group(function () {
             Route::prefix('business')->group(function () {
                 Route::get('dashboard', [BA::class, 'dashboard']);
                 Route::get('profile', [BA::class, 'profile']);
-                Route::put('profile', [BA::class, 'updateProfile'])->middleware('perm:business.profile.update');
-                Route::post('ai/suggest', [BA::class, 'aiSuggest'])->middleware(['perm:business.profile.update', 'throttle:20,60']);
+                Route::put('profile', [BA::class, 'updateProfile'])->middleware(['perm:business.profile.update', 'subscription']);
+                Route::put('settings', [BA::class, 'updateSettings'])->middleware(['perm:business.profile.update', 'subscription']);
+                Route::post('ai/suggest', [BA::class, 'aiSuggest'])->middleware(['perm:business.profile.update', 'subscription', 'throttle:20,60']);
                 Route::get('fiscal', [BA::class, 'fiscal']);
-                Route::put('fiscal', [BA::class, 'updateFiscal'])->middleware('perm:business.billing.manage');
+                Route::put('fiscal', [BA::class, 'updateFiscal'])->middleware(['perm:business.billing.manage', 'subscription']);
                 Route::get('seo', [BA::class, 'seo']);
-                Route::put('seo', [BA::class, 'updateSeo'])->middleware('perm:business.profile.update');
+                Route::put('seo', [BA::class, 'updateSeo'])->middleware(['perm:business.profile.update', 'subscription']);
                 Route::get('publication', [BA::class, 'publication']);
-                Route::put('publication', [BA::class, 'updatePublication'])->middleware('perm:business.publication.manage');
+                Route::put('publication', [BA::class, 'updatePublication'])->middleware(['perm:business.publication.manage', 'subscription']);
                 Route::get('contacts', [BA::class, 'contacts']);
-                Route::put('contacts', [BA::class, 'updateContacts'])->middleware('perm:business.contacts.update');
+                Route::put('contacts', [BA::class, 'updateContacts'])->middleware(['perm:business.contacts.update', 'subscription']);
                 Route::get('opening-hours', [BA::class, 'openingHours']);
-                Route::put('opening-hours', [BA::class, 'updateOpeningHours'])->middleware('perm:business.contacts.update');
+                Route::put('opening-hours', [BA::class, 'updateOpeningHours'])->middleware(['perm:business.contacts.update', 'subscription']);
                 Route::get('special-hours', [BA::class, 'specialHours']);
-                Route::put('special-hours', [BA::class, 'updateSpecialHours'])->middleware('perm:business.contacts.update');
+                Route::put('special-hours', [BA::class, 'updateSpecialHours'])->middleware(['perm:business.contacts.update', 'subscription']);
                 Route::get('categories', [BA::class, 'categories']);
-                Route::put('categories', [BA::class, 'updateCategories'])->middleware('perm:business.profile.update');
+                Route::put('categories', [BA::class, 'updateCategories'])->middleware(['perm:business.profile.update', 'subscription']);
                 Route::get('attributes', [BA::class, 'attributes']);
                 Route::get('attributes/available', [BA::class, 'availableAttributes']);
-                Route::put('attributes', [BA::class, 'updateAttributes'])->middleware('perm:business.profile.update');
-                Route::put('tags', [BA::class, 'updateTags'])->middleware('perm:business.profile.update');
+                Route::put('attributes', [BA::class, 'updateAttributes'])->middleware(['perm:business.profile.update', 'subscription']);
+                Route::put('tags', [BA::class, 'updateTags'])->middleware(['perm:business.profile.update', 'subscription']);
                 Route::get('social-links', [BA::class, 'socialLinks']);
-                Route::put('social-links', [BA::class, 'updateSocialLinks'])->middleware('perm:business.contacts.update');
+                Route::put('social-links', [BA::class, 'updateSocialLinks'])->middleware(['perm:business.contacts.update', 'subscription']);
 
                 Route::get('locations', [BA::class, 'locations']);
-                Route::post('locations', [BA::class, 'storeLocation'])->middleware('perm:business.locations.manage');
+                Route::post('locations', [BA::class, 'storeLocation'])->middleware(['perm:business.locations.manage', 'subscription']);
                 Route::get('locations/{locationId}', [BA::class, 'showLocation']);
-                Route::put('locations/{locationId}', [BA::class, 'updateLocation'])->middleware('perm:business.locations.manage');
-                Route::delete('locations/{locationId}', [BA::class, 'destroyLocation'])->middleware('perm:business.locations.manage');
+                Route::put('locations/{locationId}', [BA::class, 'updateLocation'])->middleware(['perm:business.locations.manage', 'subscription']);
+                Route::delete('locations/{locationId}', [BA::class, 'destroyLocation'])->middleware(['perm:business.locations.manage', 'subscription']);
 
                 foreach (['services', 'products'] as $kind) {
                     Route::get($kind, [BA::class, 'catalogIndex']);
-                    Route::post($kind, [BA::class, 'catalogStore'])->middleware('perm:business.catalog.manage');
-                    Route::put("$kind/reorder", [BA::class, 'catalogReorder'])->middleware('perm:business.catalog.manage');
-                    Route::put("$kind/{itemId}", [BA::class, 'catalogUpdate'])->middleware('perm:business.catalog.manage');
-                    Route::delete("$kind/{itemId}", [BA::class, 'catalogDestroy'])->middleware('perm:business.catalog.manage');
+                    Route::post($kind, [BA::class, 'catalogStore'])->middleware(['perm:business.catalog.manage', 'subscription']);
+                    Route::put("$kind/reorder", [BA::class, 'catalogReorder'])->middleware(['perm:business.catalog.manage', 'subscription']);
+                    Route::put("$kind/{itemId}", [BA::class, 'catalogUpdate'])->middleware(['perm:business.catalog.manage', 'subscription']);
+                    Route::delete("$kind/{itemId}", [BA::class, 'catalogDestroy'])->middleware(['perm:business.catalog.manage', 'subscription']);
                 }
+                Route::post('products/import', [BA::class, 'catalogImport'])->middleware(['perm:business.catalog.manage', 'subscription']);
 
                 Route::get('media', [BA::class, 'mediaIndex']);
-                Route::post('media', [BA::class, 'mediaUpload'])->middleware('perm:business.media.manage');
-                Route::post('media/embed', [BA::class, 'mediaEmbed'])->middleware('perm:business.media.manage');
-                Route::put('media/reorder', [BA::class, 'mediaReorder'])->middleware('perm:business.media.manage');
-                Route::put('media/{mediaId}', [BA::class, 'mediaUpdate'])->middleware('perm:business.media.manage');
-                Route::delete('media/{mediaId}', [BA::class, 'mediaDestroy'])->middleware('perm:business.media.manage');
+                Route::post('media', [BA::class, 'mediaUpload'])->middleware(['perm:business.media.manage', 'subscription']);
+                Route::post('media/embed', [BA::class, 'mediaEmbed'])->middleware(['perm:business.media.manage', 'subscription']);
+                Route::put('media/reorder', [BA::class, 'mediaReorder'])->middleware(['perm:business.media.manage', 'subscription']);
+                Route::put('media/{mediaId}', [BA::class, 'mediaUpdate'])->middleware(['perm:business.media.manage', 'subscription']);
+                Route::delete('media/{mediaId}', [BA::class, 'mediaDestroy'])->middleware(['perm:business.media.manage', 'subscription']);
 
                 Route::get('reviews', [BA::class, 'reviews']);
                 Route::post('reviews/{reviewId}/reply', [BA::class, 'replyReview'])->middleware('perm:business.reviews.reply');
@@ -189,6 +191,7 @@ Route::prefix('v1')->group(function () {
                     Route::put('coupons/{couponId}', [EN::class, 'updateCoupon'])->whereNumber('couponId');
                     Route::delete('coupons/{couponId}', [EN::class, 'destroyCoupon'])->whereNumber('couponId');
                 });
+                Route::get('followers', [EN::class, 'followers']);
                 Route::get('updates', [EN::class, 'updates']);
                 Route::middleware('perm:business.updates.publish')->group(function () {
                     Route::post('updates', [EN::class, 'storeUpdate']);
@@ -198,16 +201,20 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // ---------- area riservata del cliente (livello "customer"): solo dati dell'utente autenticato ----------
-    Route::prefix('me')->middleware(['auth:sanctum', 'level:customer'])->group(function () {
-        Route::get('dashboard', [CA::class, 'dashboard']);
-        Route::get('statistics', [CA::class, 'statistics']);
-        Route::get('analytics', [CA::class, 'analytics']);
+    // ---------- follow: disponibile a cliente e titolare (user) ----------
+    Route::prefix('me')->middleware(['auth:sanctum', 'level:customer,user'])->group(function () {
         Route::get('follows', [CA::class, 'follows']);
         Route::post('follows', [CA::class, 'follow'])->middleware('throttle:60,1');
         Route::get('follows/status', [CA::class, 'followStatus']);
         Route::put('follows/{businessId}', [CA::class, 'updateFollow'])->whereNumber('businessId');
         Route::delete('follows/{businessId}', [CA::class, 'unfollow'])->whereNumber('businessId');
+    });
+
+    // ---------- area riservata cliente: anche i titolari (user) possono seguire/ordinare da altre schede ----------
+    Route::prefix('me')->middleware(['auth:sanctum', 'level:customer,user'])->group(function () {
+        Route::get('dashboard', [CA::class, 'dashboard']);
+        Route::get('statistics', [CA::class, 'statistics']);
+        Route::get('analytics', [CA::class, 'analytics']);
         Route::get('updates', [CA::class, 'updates']);
         Route::get('coupons', [CA::class, 'coupons']);
         Route::get('messages', [CA::class, 'messages']);

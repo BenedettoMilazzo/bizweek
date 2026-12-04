@@ -141,7 +141,17 @@ const RES: Record<string, Res> = {
           <ins-rich-editor [(ngModel)]="form.content" output="plain" size="lg" [invalid]="!!err['content']" placeholder="Testo della pagina..."></ins-rich-editor>
           <div class="fs-8 text-muted">Usa la toolbar per grassetto, elenchi e link.</div>
         </div>
-        <div class="col-12 pt-2"><div class="fs-8 text-uppercase text-muted fw-bold" style="letter-spacing:.06em">SEO</div></div>
+        <div class="col-12 pt-2">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 rounded-3 border mb-1" style="background:#EEF2FF">
+            <div>
+              <div class="fs-8 text-uppercase text-muted fw-bold mb-1" style="letter-spacing:.06em">SEO</div>
+              <div class="fs-7 text-muted mb-0">Genera titolo, meta, Open Graph e Twitter dal titolo e dal contenuto della pagina.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" (click)="autoFillSeo()">
+              <lucide-icon name="wand-sparkles" [size]="14"></lucide-icon> Compila automaticamente
+            </button>
+          </div>
+        </div>
         <div class="col-12"><label class="form-label fs-7 mb-0">Titolo SEO</label>
           <div class="ins-input-icon"><span class="ico"><lucide-icon name="search" [size]="16"></lucide-icon></span>
           <input class="form-control" [(ngModel)]="form.seo_title" maxlength="70" [class.is-invalid]="err['seo_title']" placeholder="Titolo nei risultati di ricerca (max 70)"></div>
@@ -240,6 +250,12 @@ const RES: Record<string, Res> = {
         </div>
       </ng-container>
       <ng-container *ngIf="key !== 'cms-pages'">
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2" *ngIf="key === 'categories'">
+        <div class="fs-8 text-muted mb-0">Compila titolo e meta description dal nome categoria.</div>
+        <button type="button" class="btn btn-sm btn-outline-primary" (click)="autoFillSeo()">
+          <lucide-icon name="wand-sparkles" [size]="14"></lucide-icon> Compila automaticamente
+        </button>
+      </div>
       <div class="col-12" *ngIf="key === 'categories'">
         <label class="form-label fs-7 mb-1">Foto categoria</label>
         <div class="d-flex flex-wrap align-items-start gap-3 p-3 rounded-3 border bg-light">
@@ -259,24 +275,40 @@ const RES: Record<string, Res> = {
           </div>
         </div>
       </div>
+      <div class="col-12" *ngIf="key === 'banners'">
+        <label class="form-label fs-7 mb-1">Immagine banner</label>
+        <div class="d-flex flex-wrap align-items-start gap-3 p-3 rounded-3 border bg-light">
+          <div class="cms-cover-prev" [style.background-image]="coverPreview ? 'url(' + coverPreview + ')' : null">
+            <span *ngIf="!coverPreview" class="text-muted fs-8">Nessuna</span>
+          </div>
+          <div class="flex-grow-1">
+            <label class="btn btn-sm btn-outline-primary mb-1" [class.disabled]="!form.id || coverBusy">
+              <lucide-icon name="upload" [size]="14"></lucide-icon> Importa immagine
+              <input type="file" hidden accept="image/png,image/jpeg,image/webp" (change)="uploadBannerImage($event)" [disabled]="!form.id || coverBusy">
+            </label>
+            <div class="fs-8 text-muted" *ngIf="!form.id">Salva prima il banner, poi importa l'immagine.</div>
+            <div class="fs-8 text-muted" *ngIf="form.id">JPG/PNG/WebP, massimo 5 MB.</div>
+          </div>
+        </div>
+      </div>
       <ng-container *ngFor="let f of res.fields">
-        <div *ngIf="!(key === 'categories' && f.k === 'image_path')" [class]="f.t === 'textarea' || f.t === 'json' || f.t === 'rich' ? 'col-12' : 'col-md-6'">
+        <div *ngIf="!((key === 'categories' || key === 'banners') && f.k === 'image_path')" [class]="f.t === 'textarea' || f.t === 'json' || f.t === 'rich' ? 'col-12' : 'col-md-6'">
           <label class="form-label fs-7 mb-0">{{ f.l }}</label>
           <div *ngIf="f.t === 'text'" class="ins-input-icon"><span class="ico"><lucide-icon [name]="fieldIcon(f.k)" [size]="15"></lucide-icon></span>
-            <input class="form-control form-control-sm" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></div>
+            <input class="form-control form-control-sm" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></div>
           <div *ngIf="f.t === 'number'" class="ins-input-icon"><span class="ico"><lucide-icon name="euro" [size]="15"></lucide-icon></span>
-            <input type="number" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></div>
+            <input type="number" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></div>
           <div *ngIf="f.t === 'date'" class="ins-input-icon"><span class="ico"><lucide-icon name="calendar" [size]="15"></lucide-icon></span>
-            <input type="datetime-local" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [class.is-invalid]="err[f.k]"></div>
+            <input type="datetime-local" class="form-control form-control-sm" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [class.is-invalid]="err[f.k]"></div>
           <div *ngIf="f.t === 'textarea'" class="ins-input-icon tall"><span class="ico"><lucide-icon name="align-left" [size]="15"></lucide-icon></span>
-            <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''"></textarea></div>
+            <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [placeholder]="f.ph || ''"></textarea></div>
           <div *ngIf="f.t === 'json'" class="ins-input-icon tall"><span class="ico"><lucide-icon name="file-text" [size]="15"></lucide-icon></span>
-            <textarea class="form-control form-control-sm font-monospace" rows="6" [(ngModel)]="form[f.k]" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></textarea></div>
-          <ins-rich-editor *ngIf="f.t === 'rich'" [(ngModel)]="form[f.k]" output="plain" size="md" [invalid]="!!err[f.k]" [placeholder]="f.ph || 'Contenuto...'"></ins-rich-editor>
+            <textarea class="form-control form-control-sm font-monospace" rows="6" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [placeholder]="f.ph || ''" [class.is-invalid]="err[f.k]"></textarea></div>
+          <ins-rich-editor *ngIf="f.t === 'rich'" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" output="plain" size="md" [invalid]="!!err[f.k]" [placeholder]="f.ph || 'Contenuto...'"></ins-rich-editor>
           <div class="fs-8 text-muted" *ngIf="f.t === 'rich'">Riga vuota = nuovo paragrafo; "- " elenco; **grassetto**.</div>
-          <select *ngIf="f.t === 'select'" class="form-select form-select-sm" [(ngModel)]="form[f.k]" [class.is-invalid]="err[f.k]"><option *ngFor="let o of f.o" [value]="o">{{ o || '—' }}</option></select>
-          <div *ngIf="f.t === 'bool'" class="form-check form-switch"><input type="checkbox" class="form-check-input" [(ngModel)]="form[f.k]"></div>
-          <select *ngIf="f.t === 'ref'" class="form-select form-select-sm" [attr.data-field]="f.k" [(ngModel)]="form[f.k]" [class.is-invalid]="err[f.k]">
+          <select *ngIf="f.t === 'select'" class="form-select form-select-sm" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [class.is-invalid]="err[f.k]"><option *ngFor="let o of f.o" [value]="o">{{ o || '—' }}</option></select>
+          <div *ngIf="f.t === 'bool'" class="form-check form-switch"><input type="checkbox" class="form-check-input" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}"></div>
+          <select *ngIf="f.t === 'ref'" class="form-select form-select-sm" [attr.data-field]="f.k" [(ngModel)]="form[f.k]" [name]="f.k" [ngModelOptions]="{standalone: true}" [class.is-invalid]="err[f.k]">
             <option [ngValue]="null">{{ f.none || '—' }}</option>
             <option *ngFor="let o of opts[f.k] || []" [ngValue]="o.value">{{ o.label }}</option>
           </select>
@@ -412,12 +444,13 @@ export class AdminArchiveComponent implements OnInit {
     }
     this.err = {}; const f: any = { id: it?.id };
     this.res!.fields.forEach(x => {
-      let v = it ? it[x.k] : (x.t === 'bool' ? (x.k === 'seo_noindex' || x.k === 'seo_nofollow' ? false : true) : (x.k === 'status' && this.key === 'cms-pages' ? 'draft' : (x.k === 'schema_org_type' ? '' : null)));
+      let v = it ? it[x.k] : (x.t === 'bool' ? (x.k === 'seo_noindex' || x.k === 'seo_nofollow' ? false : true) : (x.k === 'status' && this.key === 'cms-pages' ? 'draft' : (x.k === 'schema_org_type' ? '' : (x.k === 'sort_order' ? 0 : null))));
       if (x.t === 'json') { v = v ? JSON.stringify(v, null, 2) : ''; }
       if (x.t === 'rich') { v = v ? richToText(v) : ''; }
       if (x.t === 'date' && v) { v = String(v).slice(0, 16); }
       if (x.t === 'select' && v != null) { v = String(v); }
       if (x.t === 'bool') { v = !!v; }
+      if (x.t === 'number' && x.k === 'sort_order' && (v === null || v === undefined || v === '')) { v = 0; }
       f[x.k] = v;
     });
     if (this.key === 'cms-pages') {
@@ -428,7 +461,24 @@ export class AdminArchiveComponent implements OnInit {
       this.coverPreview = it?.image_url || '';
       f.image_path = it?.image_path || null;
     }
+    if (this.key === 'banners') {
+      this.coverPreview = it?.image_url || '';
+      f.image_path = it?.image_path || null;
+    }
     this.form = f;
+  }
+  uploadBannerImage(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.form?.id) { return; }
+    this.coverBusy = true;
+    const fd = new FormData();
+    fd.append('file', file);
+    this.api.upload<any>(`/admin/banners/${this.form.id}/image`, fd).subscribe({
+      next: r => { this.coverBusy = false; this.form.image_path = r.image_path; this.coverPreview = r.image_url || ''; this.toast.ok('Immagine banner importata'); this.load(this.meta?.pagination?.page || 1); },
+      error: e => { this.coverBusy = false; this.toast.error(apiError(e)); },
+    });
   }
   uploadCategoryImage(ev: Event) {
     const input = ev.target as HTMLInputElement;
@@ -495,6 +545,17 @@ export class AdminArchiveComponent implements OnInit {
     });
   }
   save() {
+    if (this.key === 'cms-pages') {
+      const body = this.cmsBody({
+        published_at: this.form.published_at || null,
+      });
+      this.busy = true;
+      (this.form.id ? this.api.put(`/admin/cms-pages/${this.form.id}`, body) : this.api.post('/admin/cms-pages', body)).subscribe({
+        next: () => { this.busy = false; this.form = null; this.toast.ok('Salvato'); this.load(this.meta?.pagination?.page || 1); },
+        error: e => { this.busy = false; this.err = fieldErrors(e); this.toast.error(apiError(e)); },
+      });
+      return;
+    }
     const body: any = {};
     try {
       this.res!.fields.forEach(x => {
@@ -503,6 +564,15 @@ export class AdminArchiveComponent implements OnInit {
         if (x.t === 'json' && v) { v = JSON.parse(v); }
         if (x.t === 'rich') { v = richFromText(v || ''); }
         if (x.t === 'bool') { v = !!v; }
+        if (x.t === 'number') {
+          // categories/banners sort_order e' NOT NULL: non inviare null
+          if (v === null || v === '') {
+            v = x.k === 'sort_order' ? 0 : null;
+          } else {
+            v = Number(v);
+            if (!Number.isFinite(v)) { v = x.k === 'sort_order' ? 0 : null; }
+          }
+        }
         if (x.k === 'status_code' && v) { v = +v; }
         body[x.k] = v;
       });
@@ -522,6 +592,33 @@ export class AdminArchiveComponent implements OnInit {
     });
     if (!ok) { return; }
     this.api.delete(`/admin/${this.key}/${it.id}`).subscribe({ next: () => { this.toast.ok('Eliminato'); this.load(1); }, error: e => this.toast.error(apiError(e)) });
+  }
+  autoFillSeo() {
+    if (!this.form) { return; }
+    if (this.key === 'cms-pages') {
+      const title = String(this.form.title || 'Pagina').trim();
+      const plain = String(this.form.content || '').replace(/\s+/g, ' ').trim();
+      const seoTitle = title.slice(0, 70);
+      const seoDesc = (plain || `${title}: informazioni e dettagli su BizWeek.`).slice(0, 170);
+      this.form.seo_title = seoTitle;
+      this.form.seo_description = seoDesc;
+      this.form.seo_keywords = [title, 'BizWeek', 'pagina'].filter(Boolean).join(', ').slice(0, 500);
+      this.form.canonical_path = this.form.canonical_path || ('/pagine/' + String(this.form.slug || '').trim());
+      this.form.og_title = seoTitle;
+      this.form.og_description = seoDesc;
+      this.form.twitter_title = seoTitle;
+      this.form.twitter_description = seoDesc;
+      if (!this.form.schema_org_type) { this.form.schema_org_type = 'WebPage'; }
+      this.toast.ok('Campi SEO compilati: controlla e salva');
+      return;
+    }
+    if (this.key === 'categories') {
+      const name = String(this.form.name || 'Categoria').trim();
+      const desc = String(this.form.description || '').replace(/\s+/g, ' ').trim();
+      this.form.seo_title = `${name} in Italia | BizWeek`.slice(0, 70);
+      this.form.seo_description = (desc || `Scopri le attivita' della categoria ${name} su BizWeek: contatti, orari e recensioni.`).slice(0, 170);
+      this.toast.ok('Campi SEO compilati: controlla e salva');
+    }
   }
   private cmsSeoFrom(src: any): Record<string, any> {
     return {
@@ -602,12 +699,20 @@ export class AdminArchiveComponent implements OnInit {
   </div>
   <div class="card border-0 shadow-sm mb-3" *ngIf="mode === 'sub' && canManage" style="border-radius:1.1rem"><div class="card-body row g-2 align-items-end">
     <div class="col-12 fw-semibold fs-7 text-muted text-uppercase" style="letter-spacing:.06em">Assegna piano manualmente</div>
-    <div class="col-md-4 position-relative">
-      <label class="form-label fs-8 mb-0">Attivita'</label>
+    <div class="col-md-3 position-relative">
+      <label class="form-label fs-8 mb-0">Attivita' *</label>
       <input class="form-control form-control-sm" placeholder="Cerca per nome attivita'..." [(ngModel)]="assignBizQ" (ngModelChange)="searchAssignBiz($event)" autocomplete="off">
       <div class="fs-8 text-muted" *ngIf="assign.business_id">Selezionata: {{ assign.business_name }} (#{{ assign.business_id }})</div>
       <div class="list-group position-absolute w-100 shadow-sm" style="z-index:5" *ngIf="assignBizResults.length">
         <button type="button" class="list-group-item list-group-item-action fs-7" *ngFor="let b of assignBizResults" (click)="pickAssignBiz(b)">{{ b.name }} <span class="text-muted">— {{ b.city || b.primary_location?.city || '' }}</span></button>
+      </div>
+    </div>
+    <div class="col-md-3 position-relative">
+      <label class="form-label fs-8 mb-0">Utente *</label>
+      <input class="form-control form-control-sm" placeholder="Cerca utente (solo ruolo user)..." [(ngModel)]="assignUserQ" (ngModelChange)="searchAssignUser($event)" autocomplete="off">
+      <div class="fs-8 text-muted" *ngIf="assign.user_id">{{ assign.user_name }} <span *ngIf="assign.user_email">&lt;{{ assign.user_email }}&gt;</span></div>
+      <div class="list-group position-absolute w-100 shadow-sm" style="z-index:5" *ngIf="assignUserResults.length">
+        <button type="button" class="list-group-item list-group-item-action fs-7" *ngFor="let u of assignUserResults" (click)="pickAssignUser(u)">{{ u.first_name }} {{ u.last_name }} <span class="text-muted">{{ u.email }}</span></button>
       </div>
     </div>
     <div class="col-md-2"><label class="form-label fs-8 mb-0">Piano</label>
@@ -627,7 +732,7 @@ export class AdminArchiveComponent implements OnInit {
     <div class="col-md-2"><label class="form-label fs-8 mb-0">Valido fino al</label>
       <input type="date" class="form-control form-control-sm" [(ngModel)]="assign.until" title="Fino al">
     </div>
-    <div class="col-md-1"><button class="btn btn-sm btn-primary" type="button" (click)="assignPlan()" [disabled]="!assign.business_id">Assegna</button></div>
+    <div class="col-md-1"><button class="btn btn-sm btn-primary" type="button" (click)="assignPlan()" [disabled]="!assign.business_id || !assign.user_id">Assegna</button></div>
   </div></div>
   <ins-datatable
     [columns]="dtCols"
@@ -674,6 +779,14 @@ export class AdminArchiveComponent implements OnInit {
           <div class="col-md-6"><div class="fs-8 text-muted mb-0">Attivita'</div><div class="fw-semibold">{{ planForm.business_name || ('#' + planForm.business_id) }}</div></div>
           <div class="col-md-3"><div class="fs-8 text-muted mb-0">Inizio periodo</div><div>{{ planForm.period_start || '—' }}</div></div>
           <div class="col-md-3"><div class="fs-8 text-muted mb-0">Fine periodo</div><div>{{ planForm.period_end || '—' }}</div></div>
+        </div>
+      </div>
+      <div class="col-md-6 position-relative">
+        <label class="form-label fs-7 mb-0">Utente *</label>
+        <input class="form-control" placeholder="Cerca utente (solo ruolo user)..." [(ngModel)]="planUserQ" (ngModelChange)="searchPlanUser($event)" autocomplete="off">
+        <div class="fs-8 text-muted" *ngIf="planForm.user_id">{{ planForm.user_name }} <span *ngIf="planForm.user_email">&lt;{{ planForm.user_email }}&gt;</span></div>
+        <div class="list-group position-absolute w-100 shadow-sm" style="z-index:5" *ngIf="planUserResults.length">
+          <button type="button" class="list-group-item list-group-item-action fs-7" *ngFor="let u of planUserResults" (click)="pickPlanUser(u)">{{ u.first_name }} {{ u.last_name }} <span class="text-muted">{{ u.email }}</span></button>
         </div>
       </div>
       <div class="col-md-6"><label class="form-label fs-7 mb-0">Piano</label>
@@ -728,8 +841,10 @@ export class AdminBillingComponent implements OnInit {
   mode: 'sub' | 'pay' = 'sub';
   items: any[] = []; meta: any; q = ''; loading = false;
   canManage = false;
-  assign: any = { business_id: null, business_name: '', plan_code: 'BUSINESS', until: '', payment_method: 'manual', interval: 'month' };
+  assign: any = { business_id: null, business_name: '', user_id: null, user_name: '', user_email: '', plan_code: 'BUSINESS', until: '', payment_method: 'bank_transfer', interval: 'month' };
   assignBizQ = ''; assignBizResults: any[] = []; private assignBizTimer: any;
+  assignUserQ = ''; assignUserResults: any[] = []; private assignUserTimer: any;
+  planUserQ = ''; planUserResults: any[] = []; private planUserTimer: any;
   plans: { code: string; label: string }[] = [];
   payMethods = [
     { value: 'card', label: 'Carta / Stripe' },
@@ -737,7 +852,6 @@ export class AdminBillingComponent implements OnInit {
     { value: 'nexi', label: 'Nexi' },
     { value: 'bank_transfer', label: 'Bonifico' },
     { value: 'cash', label: 'Contante' },
-    { value: 'manual', label: 'Manuale' },
   ];
   subStatuses = [
     { value: 'active', label: 'Attivo' },
@@ -805,6 +919,13 @@ export class AdminBillingComponent implements OnInit {
     const badge = deleted ? ' <span class="badge bg-secondary" title="Attivita\' eliminata">Eliminata</span>' : '';
     return `${this.esc(String(name))}${badge}`;
   }
+  private userNameCell(row: any): string {
+    const u = row?.user;
+    if (!u && !row?.user_id) { return '<span class="text-muted">—</span>'; }
+    const name = `${u?.first_name || ''} ${u?.last_name || ''}`.trim() || (row?.user_id != null ? `#${row.user_id}` : '—');
+    const email = u?.email ? `<div class="fs-8 text-muted">${this.esc(u.email)}</div>` : '';
+    return `<div class="fw-semibold">${this.esc(String(name))}</div>${email}`;
+  }
   private statusBadge(s: string, labels?: Record<string, string>) {
     const v = s || '';
     return `<span class="badge-status ${this.esc(v)}">${this.esc(labels?.[v] || v)}</span>`;
@@ -834,6 +955,7 @@ export class AdminBillingComponent implements OnInit {
       this.dtCols = [
         { key: 'id', label: 'ID', width: '70px' },
         { key: '_biz', label: "Attivita'", html: true, format: (s: any) => this.bizNameCell(s) },
+        { key: '_user', label: 'Utente', html: true, format: (s: any) => this.userNameCell(s) },
         {
           key: '_plan', label: 'Piano', html: true,
           format: (s: any) => {
@@ -877,6 +999,44 @@ export class AdminBillingComponent implements OnInit {
     this.assign.business_name = b.name;
     this.assignBizQ = b.name;
     this.assignBizResults = [];
+    // Precompila utente con il titolare dell'attivita' se disponibile
+    this.api.get<any>('/admin/businesses/' + b.id).subscribe({
+      next: d => {
+        const owner = d.owner || (d.members || []).find((m: any) => m.role === 'business_owner');
+        if (owner?.id) {
+          this.assign.user_id = owner.id;
+          this.assign.user_name = `${owner.first_name || ''} ${owner.last_name || ''}`.trim() || owner.email;
+          this.assign.user_email = owner.email || '';
+          this.assignUserQ = this.assign.user_name;
+        }
+      },
+      error: () => {},
+    });
+  }
+  searchAssignUser(q: string) {
+    clearTimeout(this.assignUserTimer);
+    if (!q || q.length < 2) { this.assignUserResults = []; return; }
+    this.assignUserTimer = setTimeout(() => this.api.page<any>('/admin/users', { q, per_page: 8, status: 'active', role: 'user' }).subscribe(r => this.assignUserResults = r.items), 250);
+  }
+  pickAssignUser(u: any) {
+    this.assign.user_id = u.id;
+    this.assign.user_name = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email;
+    this.assign.user_email = u.email || '';
+    this.assignUserQ = this.assign.user_name;
+    this.assignUserResults = [];
+  }
+  searchPlanUser(q: string) {
+    clearTimeout(this.planUserTimer);
+    if (!q || q.length < 2) { this.planUserResults = []; return; }
+    this.planUserTimer = setTimeout(() => this.api.page<any>('/admin/users', { q, per_page: 8, status: 'active', role: 'user' }).subscribe(r => this.planUserResults = r.items), 250);
+  }
+  pickPlanUser(u: any) {
+    if (!this.planForm) { return; }
+    this.planForm.user_id = u.id;
+    this.planForm.user_name = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email;
+    this.planForm.user_email = u.email || '';
+    this.planUserQ = this.planForm.user_name;
+    this.planUserResults = [];
   }
   private addPeriod(isoDate: string, interval: 'month' | 'year'): string {
     const d = new Date(isoDate + 'T12:00:00');
@@ -904,18 +1064,21 @@ export class AdminBillingComponent implements OnInit {
   }
   assignPlan() {
     if (!this.assign.business_id) { return; }
+    if (!this.assign.user_id) { this.toast.warn('Seleziona l\'utente a cui associare l\'abbonamento'); return; }
     if (!this.assign.until) { this.recalcAssignUntil(); }
     this.api.put('/admin/subscriptions/0', {
       business_id: +this.assign.business_id,
+      user_id: +this.assign.user_id,
       plan_code: this.assign.plan_code,
       until: this.assign.until || null,
       interval: this.assign.interval || 'month',
-      payment_method: this.assign.payment_method || 'manual',
+      payment_method: this.assign.payment_method || 'bank_transfer',
     }).subscribe({
       next: () => {
         this.toast.ok('Piano assegnato');
-        this.assign = { business_id: null, business_name: '', plan_code: 'BUSINESS', until: '', payment_method: 'manual', interval: 'month' };
+        this.assign = { business_id: null, business_name: '', user_id: null, user_name: '', user_email: '', plan_code: 'BUSINESS', until: '', payment_method: 'bank_transfer', interval: 'month' };
         this.assignBizQ = '';
+        this.assignUserQ = '';
         this.load(1);
       },
       error: e => this.toast.error(apiError(e)),
@@ -923,19 +1086,24 @@ export class AdminBillingComponent implements OnInit {
   }
   openPlanModal(s: any) {
     const raw = String(s.payment_method || s.gateway || '').toLowerCase();
-    const method = ['card', 'paypal', 'nexi', 'bank_transfer', 'cash', 'manual'].includes(raw) ? raw
+    const method = ['card', 'paypal', 'nexi', 'bank_transfer', 'cash'].includes(raw) ? raw
       : raw === 'stripe' || raw === 'credit_card' ? 'card'
         : raw === 'xpay' ? 'nexi'
           : raw === 'bank' || raw === 'bonifico' || raw === 'sepa' || raw === 'sepa_debit' ? 'bank_transfer'
             : raw === 'contante' || raw === 'contanti' ? 'cash'
-              : raw === 'demo' ? 'manual'
-                : 'manual';
+              : 'bank_transfer';
     const interval = (s.price?.billing_interval === 'year' || s.billing_interval === 'year') ? 'year' : 'month';
     const activated = s.current_period_start ? String(s.current_period_start).slice(0, 10) : this.todayIso();
+    const u = s.user || null;
+    this.planUserQ = u ? (`${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email || '') : '';
+    this.planUserResults = [];
     this.planForm = {
       id: s.id,
       business_id: s.business_id,
       business_name: s.business?.name,
+      user_id: s.user_id || u?.id || null,
+      user_name: u ? (`${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email) : '',
+      user_email: u?.email || '',
       current_plan_code: s.plan?.code || '',
       plan_code: s.plan?.code || 'BUSINESS',
       status: s.status || 'active',
@@ -952,15 +1120,17 @@ export class AdminBillingComponent implements OnInit {
   }
   savePlanModal() {
     if (!this.planForm?.business_id) { return; }
+    if (!this.planForm?.user_id) { this.toast.warn('Seleziona l\'utente a cui associare l\'abbonamento'); return; }
     this.planBusy = true;
     this.api.put(`/admin/subscriptions/${this.planForm.id}`, {
       business_id: +this.planForm.business_id,
+      user_id: +this.planForm.user_id,
       plan_code: this.planForm.plan_code,
       status: this.planForm.status || 'active',
       until: this.planForm.until || null,
       interval: this.planForm.interval || 'month',
       activated_at: this.planForm.activated_at || null,
-      payment_method: this.planForm.payment_method || 'manual',
+      payment_method: this.planForm.payment_method || 'bank_transfer',
       cancel_at_period_end: !!this.planForm.cancel_at_period_end,
     }).subscribe({
       next: () => { this.planBusy = false; this.planForm = null; this.toast.ok('Abbonamento aggiornato'); this.load(this.meta?.pagination?.page || 1); },
@@ -1093,18 +1263,6 @@ export class AdminBillingComponent implements OnInit {
       display: inline-flex; align-items: center; gap: .35rem; border-radius: 999px;
       padding: .25rem .65rem; font-size: .75rem; font-weight: 650; background: #F1F5F9; color: #475569;
     }
-    .badge-role {
-      display: inline-flex; align-items: center; white-space: nowrap;
-      padding: .3rem .62rem; border-radius: 999px; border: 1px solid transparent;
-      font-size: .72rem; line-height: 1; font-weight: 750; letter-spacing: .01em;
-    }
-    .badge-role-admin { background: #EDE9FE; color: #6D28D9; border-color: #C4B5FD; }
-    .badge-role-editor { background: #DBEAFE; color: #1D4ED8; border-color: #93C5FD; }
-    .badge-role-user { background: #D1FAE5; color: #047857; border-color: #6EE7B7; }
-    .badge-role-customer { background: #FCE7F3; color: #BE185D; border-color: #F9A8D4; }
-    .badge-role-moderator { background: #FEF3C7; color: #B45309; border-color: #FCD34D; }
-    .badge-role-staff { background: #E0F2FE; color: #0369A1; border-color: #7DD3FC; }
-    .badge-role-other { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
   `],
   template: `
   <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
@@ -1242,11 +1400,20 @@ export class AdminBillingComponent implements OnInit {
         </div>
       </div>
 
-      <div class="mt-3" *ngIf="form.id && form.businesses?.length">
+      <div class="mt-3" *ngIf="form.id">
         <div class="sec-label mb-2">Attivita collegate</div>
-        <div class="d-flex flex-wrap gap-2">
-          <a class="btn btn-sm btn-outline-secondary" *ngFor="let b of form.businesses" routerLink="/admin/attivita" [queryParams]="{q: b.name}">{{ b.name }} <span class="text-muted">({{ b.status }})</span></a>
+        <div class="d-flex flex-column gap-2" *ngIf="form.businesses?.length; else noBiz">
+          <div class="d-flex align-items-center gap-2 border rounded-3 px-3 py-2" *ngFor="let b of form.businesses">
+            <div class="flex-grow-1 min-w-0">
+              <a class="fw-semibold text-decoration-none text-truncate d-inline-block" style="max-width:100%" routerLink="/admin/attivita" [queryParams]="{q: b.name}">{{ b.name }}</a>
+              <div class="fs-8 text-muted">{{ bizRoleLabel(b.role) }} · {{ b.status || '—' }}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" (click)="detachBusiness(b)" [disabled]="detachBusy === b.id" title="Sgancia attivita'" aria-label="Sgancia attivita'">
+              <lucide-icon name="unlink" [size]="14"></lucide-icon> Sgancia
+            </button>
+          </div>
         </div>
+        <ng-template #noBiz><div class="fs-8 text-muted">Nessuna attivita collegata.</div></ng-template>
       </div>
     </div>
     <div class="modal-footer">
@@ -1260,8 +1427,19 @@ export class AdminBillingComponent implements OnInit {
 })
 export class AdminUsersComponent implements OnInit {
   items: any[] = []; meta: any; q = ''; status = ''; form: any = null; err: Record<string, string> = {}; busy = false; loading = false; avatarBusy = false;
+  detachBusy: number | null = null;
   platformRoles: any[] = []; canRoles = false; superAdmin = false; myId = 0;
   private readonly allowedRoles = ['admin', 'user', 'editor', 'customer'];
+  private readonly bizRoleLabels: Record<string, string> = {
+    business_owner: 'Titolare',
+    business_editor: 'Editor',
+    business_manager: 'Manager',
+    business_staff: 'Staff',
+  };
+  bizRoleLabel(role: string | null | undefined): string {
+    if (!role) { return 'Membro'; }
+    return this.bizRoleLabels[role] || role;
+  }
   get dtCols() {
     const esc = (v: string) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const labels: Record<string, string> = { active: 'Attivo', suspended: 'Sospeso', pending: 'In attesa' };
@@ -1295,7 +1473,7 @@ export class AdminUsersComponent implements OnInit {
       editor: 'Editor', user: 'Utente', customer: 'Cliente',
     };
     const esc = (v: string) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    return list.map((r: any) => {
+    const pills = list.map((r: any) => {
       const name = String(r?.name || r || '').toLowerCase();
       const label = esc(r?.label || labels[name] || (name ? name.charAt(0).toUpperCase() + name.slice(1) : '—'));
       const tone = (name === 'admin' || name === 'superadmin' || name === 'super_admin') ? 'admin'
@@ -1306,7 +1484,8 @@ export class AdminUsersComponent implements OnInit {
         : (name === 'staff') ? 'staff'
         : 'other';
       return `<span class="badge-role badge-role-${tone}">${label}</span>`;
-    }).join(' ');
+    }).join('');
+    return `<span class="badge-roles">${pills}</span>`;
   }
   constructor(private api: ApiService, private toast: ToastService, private confirm: ConfirmService, auth: AuthService) {
     this.canRoles = auth.can('admin.roles.manage'); this.superAdmin = auth.isSuperAdmin; this.myId = auth.user?.id || 0;
@@ -1355,11 +1534,12 @@ export class AdminUsersComponent implements OnInit {
     this.api.get<any>(`/admin/users/${u.id}`).subscribe({
       next: d => {
         const r = (d.roles || []).map((x: any) => x.name).find((n: string) => this.allowedRoles.includes(n)) || '';
+        const businesses = Array.isArray(d.businesses) ? d.businesses : [];
         this.form = {
           ...this.form, ...d, password: '',
           role: r, phone: d.phone || '', mobile: d.mobile || '', pec: d.pec || '',
-          businesses: d.businesses || [],
-          businesses_count: (d.businesses || []).length || u.businesses_count,
+          businesses,
+          businesses_count: typeof d.businesses_count === 'number' ? d.businesses_count : businesses.length,
         };
       },
       error: () => {},
@@ -1384,6 +1564,29 @@ export class AdminUsersComponent implements OnInit {
     this.api.delete<any>(`/admin/users/${this.form.id}/avatar`).subscribe({
       next: () => { this.avatarBusy = false; this.form.avatar_url = null; this.toast.ok('Foto rimossa'); this.load(this.meta?.pagination?.page || 1); },
       error: e => { this.avatarBusy = false; this.toast.error(apiError(e)); },
+    });
+  }
+  async detachBusiness(b: any) {
+    if (!this.form?.id || !b?.id || this.detachBusy) { return; }
+    const role = this.bizRoleLabel(b.role);
+    const ok = await this.confirm.confirm({
+      title: 'Sganciare attivita\'?',
+      text: `Rimuovere «${b.name}» da questo utente (${role})? L'attivita' resta in piattaforma; l'utente non potra' piu' gestirla.`,
+      confirmText: 'Sgancia',
+      danger: true,
+    });
+    if (!ok) { return; }
+    this.detachBusy = b.id;
+    this.api.delete<any>(`/admin/users/${this.form.id}/businesses/${b.id}`).subscribe({
+      next: d => {
+        this.detachBusy = null;
+        const businesses = Array.isArray(d.businesses) ? d.businesses : [];
+        this.form.businesses = businesses;
+        this.form.businesses_count = typeof d.businesses_count === 'number' ? d.businesses_count : businesses.length;
+        this.toast.ok('Attivita\' sganciata');
+        this.load(this.meta?.pagination?.page || 1);
+      },
+      error: e => { this.detachBusy = null; this.toast.error(apiError(e)); },
     });
   }
   save() {

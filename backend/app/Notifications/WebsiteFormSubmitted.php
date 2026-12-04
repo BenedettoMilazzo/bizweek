@@ -26,7 +26,7 @@ class WebsiteFormSubmitted extends Notification
         foreach ($this->submission->data as $k => $v) {
             $m->line(ucfirst((string) $k).': '.$v);
         }
-        return $m->action('Apri i messaggi', rtrim(config('app.frontend_url'), '/').'/area/sito/messaggi');
+        return $m->action('Apri i messaggi', rtrim(config('app.frontend_url'), '/').'/admin/messaggi');
     }
 
     public function toArray($notifiable): array

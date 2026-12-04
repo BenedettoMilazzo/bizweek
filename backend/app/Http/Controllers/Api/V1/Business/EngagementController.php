@@ -146,6 +146,15 @@ class EngagementController extends Controller
     }
 
     // ---- follower e aggiornamenti
+    public function followers(Request $r)
+    {
+        $p = $r->validate(['q' => 'nullable|string|max:100', 'per_page' => 'nullable|integer|min:1|max:100', 'page' => 'nullable|integer|min:1']);
+        $b = $this->ctx->business();
+        return ApiResponse::paginated($this->follows->listFollowers($b, $p), null, [
+            'followers_count' => $this->follows->followersCount($b),
+        ]);
+    }
+
     public function updates()
     {
         $b = $this->ctx->business();

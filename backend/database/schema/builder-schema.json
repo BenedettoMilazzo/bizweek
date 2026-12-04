@@ -4069,7 +4069,7 @@
         }
       },
       "additionalProperties": false,
-      "x-category": "Avanzati",
+      "x-category": "Layout",
       "x-icon": "app-window"
     },
     "cmp-navigation-menu": {
@@ -4150,7 +4150,7 @@
         }
       },
       "additionalProperties": false,
-      "x-category": "Avanzati",
+      "x-category": "Layout",
       "x-icon": "menu"
     },
     "cmp-footer": {
@@ -4232,7 +4232,7 @@
         }
       },
       "additionalProperties": false,
-      "x-category": "Avanzati",
+      "x-category": "Layout",
       "x-icon": "panel-bottom"
     },
     "cmp-contact-form": {

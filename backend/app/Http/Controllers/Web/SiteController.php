@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Website;
 use App\Services\Builder\PreviewService;
 use App\Services\Builder\PublicSiteService;
+use App\Services\Analytics\VisitorLocationService;
 use Illuminate\Http\Request;
 
 /**
@@ -99,7 +100,8 @@ class SiteController extends Controller
         }
         $site = $this->siteFor($r, $slug);
         app(\App\Services\Business\StatsService::class)->track($site->business_id, $type, 'website',
-            hash('sha256', $r->ip().'|'.$r->userAgent().'|'.now()->toDateString().'|'.config('app.key')), $r->headers->get('referer'), (string) $r->userAgent(), $site->id);
+            hash('sha256', $r->ip().'|'.$r->userAgent().'|'.now()->toDateString().'|'.config('app.key')), $r->headers->get('referer'), (string) $r->userAgent(), $site->id,
+            app(VisitorLocationService::class)->fromRequest($r, $data));
         return response()->noContent(202);
     }
 

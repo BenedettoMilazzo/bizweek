@@ -38,6 +38,15 @@ class BusinessService
         return DB::transaction(function () use ($owner, $data) {
             $loc = $data['location'];
             $city = \App\Models\Municipality::findOrFail($loc['municipality_id']);
+            $online = (bool) ($data['online_sales'] ?? false);
+            $catalogKind = in_array(($data['catalog_kind'] ?? null), ['products', 'services'], true)
+                ? $data['catalog_kind']
+                : 'services';
+            $settings = [];
+            if ($online) {
+                $settings['ecommerce'] = ['enabled' => true, 'cart_enabled' => true];
+                $settings['catalog_kind'] = $catalogKind;
+            }
             $business = Business::create([
                 'uuid' => (string) Str::uuid(),
                 'name' => $data['name'],
@@ -47,7 +56,7 @@ class BusinessService
                 'vat_number' => $data['vat_number'] ?? null,
                 'status' => 'draft',
                 'created_by' => $owner->id,
-                'settings' => [],
+                'settings' => $settings,
             ]);
             BusinessUser::create([
                 'business_id' => $business->id,
@@ -100,20 +109,28 @@ class BusinessService
     public function profile(Business $b): array
     {
         $b->load(['categories', 'tags', 'logo', 'cover', 'media', 'products']);
-        return array_merge($b->only(['id', 'uuid', 'name', 'slug', 'short_description', 'description', 'founded_year', 'status', 'status_reason', 'is_verified', 'published_at', 'logo_media_id', 'cover_media_id', 'rating_avg', 'reviews_count', 'seo_title', 'seo_description', 'seo_noindex', 'og_title', 'og_description', 'twitter_title', 'twitter_description']), [
+        return array_merge($b->only(['id', 'uuid', 'name', 'slug', 'short_description', 'description', 'founded_year', 'status', 'status_reason', 'is_verified', 'published_at', 'logo_media_id', 'cover_media_id', 'rating_avg', 'reviews_count', 'google_rating', 'google_reviews_count', 'google_rating_synced_at', 'seo_title', 'seo_description', 'seo_noindex', 'og_title', 'og_description', 'twitter_title', 'twitter_description', 'legal_name', 'vat_number', 'tax_code', 'rea_number', 'sdi_code', 'pec_email']), [
             'logo_url' => $b->logo?->url,
             'cover_url' => $b->cover?->url,
-            'categories' => $b->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug, 'is_primary' => (bool) $c->pivot->is_primary]),
+            'categories' => $b->categories->map(fn ($c) => [
+                'id' => (int) $c->id,
+                'name' => $c->name,
+                'slug' => $c->slug,
+                'parent_id' => $c->parent_id !== null ? (int) $c->parent_id : null,
+                'depth' => (int) ($c->depth ?? 0),
+                'is_primary' => (bool) $c->pivot->is_primary,
+            ]),
             'tags' => $b->tags->pluck('name'),
             'keywords' => $b->settings['seo_keywords'] ?? [],
+            'settings' => $b->settings ?? [],
             'media' => $b->media->map(fn ($m) => $m->toArray())->values(),
             'products' => $b->products->values(),
         ]);
     }
 
-    public function updateProfile(Business $b, array $data, ?User $by = null): Business
+    public function updateProfile(Business $b, array $data, ?User $by = null, bool $bypassPlanGates = false): Business
     {
-        if (array_key_exists('description', $data) && ! empty($data['description'])) {
+        if (! $bypassPlanGates && array_key_exists('description', $data) && ! empty($data['description'])) {
             $this->gate->ensureEnabled($b, 'listing.full_profile');
         }
         foreach (['logo_media_id', 'cover_media_id'] as $k) {
@@ -129,10 +146,118 @@ class BusinessService
         return $this->tracked($b, 'fiscal', $data, $by);
     }
 
-    public function updateSeo(Business $b, array $data, ?User $by = null): Business
+    /**
+     * Impostazioni scheda gestibili dal titolare: Google Place ID, vendita online, tipo catalogo.
+     */
+    public function updateSettings(Business $b, array $data, ?User $by = null): Business
     {
-        $this->gate->ensureEnabled($b, 'seo.advanced');
+        $settings = $b->settings ?? [];
+        $placeIdChanged = false;
+
+        if (array_key_exists('google_place_id', $data)) {
+            $newPlace = is_string($data['google_place_id']) ? trim($data['google_place_id']) : null;
+            $newPlace = $newPlace !== '' ? $newPlace : null;
+            $placeIdChanged = ($settings['google_place_id'] ?? null) !== $newPlace;
+            $settings['google_place_id'] = $newPlace;
+        }
+
+        if (array_key_exists('ecommerce', $data) && is_array($data['ecommerce'])) {
+            $prev = is_array($settings['ecommerce'] ?? null) ? $settings['ecommerce'] : [];
+            $enabled = array_key_exists('enabled', $data['ecommerce'])
+                ? (bool) $data['ecommerce']['enabled']
+                : (bool) ($prev['enabled'] ?? false);
+            $settings['ecommerce'] = [
+                'enabled' => $enabled,
+                'cart_enabled' => $enabled && (bool) ($data['ecommerce']['cart_enabled'] ?? $prev['cart_enabled'] ?? true),
+            ];
+        }
+
+        if (array_key_exists('catalog_kind', $data)) {
+            $kind = $data['catalog_kind'];
+            $settings['catalog_kind'] = in_array($kind, ['products', 'services'], true) ? $kind : ($settings['catalog_kind'] ?? 'services');
+        }
+
+        if (array_key_exists('public_tabs', $data) && is_array($data['public_tabs'])) {
+            $prev = is_array($settings['public_tabs'] ?? null) ? $settings['public_tabs'] : [];
+            $settings['public_tabs'] = [
+                'booking' => array_key_exists('booking', $data['public_tabs'])
+                    ? $this->asBool($data['public_tabs']['booking'], true)
+                    : $this->asBool($prev['booking'] ?? true, true),
+                'contacts' => array_key_exists('contacts', $data['public_tabs'])
+                    ? $this->asBool($data['public_tabs']['contacts'], true)
+                    : $this->asBool($prev['contacts'] ?? true, true),
+            ];
+        }
+
+        // Assegnazione + touch: la cache pubblica usa updated_at nel key; senza bump resta la scheda vecchia.
+        $b->settings = $settings;
+        $b->updated_at = now();
+        $b->save();
+
+        if ($placeIdChanged) {
+            if (empty($settings['google_place_id'])) {
+                $b->forceFill([
+                    'google_rating' => null,
+                    'google_reviews_count' => null,
+                    'google_rating_synced_at' => null,
+                ])->save();
+            } else {
+                try {
+                    app(\App\Services\Integrations\GooglePlacesService::class)->syncBusiness($b->fresh());
+                } catch (\Throwable) {
+                    // sync best-effort
+                }
+            }
+        }
+
+        if ($by) {
+            BusinessRevision::create([
+                'business_id' => $b->id,
+                'user_id' => $by->id,
+                'section' => 'settings',
+                'changes' => ['new' => [
+                    'google_place_id' => $settings['google_place_id'] ?? null,
+                    'ecommerce' => $settings['ecommerce'] ?? null,
+                    'catalog_kind' => $settings['catalog_kind'] ?? null,
+                    'public_tabs' => $settings['public_tabs'] ?? null,
+                ]],
+            ]);
+        }
+
+        return $b->fresh();
+    }
+
+    public function updateSeo(Business $b, array $data, ?User $by = null, bool $bypassPlanGates = false): Business
+    {
+        // Base SEO sempre consentita; Open Graph / Twitter richiedono seo.advanced (o bypass admin).
+        $advancedKeys = ['og_title', 'og_description', 'twitter_title', 'twitter_description'];
+        $wantsAdvanced = collect($advancedKeys)->contains(fn ($k) => array_key_exists($k, $data) && $data[$k] !== null && $data[$k] !== '');
+        if (! $bypassPlanGates && $wantsAdvanced) {
+            $this->gate->ensureEnabled($b, 'seo.advanced');
+        }
+
         return $this->tracked($b, 'seo', $data, $by);
+    }
+
+    /** Boolean robusto per JSON/form (evita (bool)"false" === true). */
+    private function asBool(mixed $value, bool $default = false): bool
+    {
+        if ($value === null) {
+            return $default;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (int) $value !== 0;
+        }
+        if (is_string($value)) {
+            $filtered = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+            return $filtered === null ? $default : $filtered;
+        }
+
+        return (bool) $value;
     }
 
     private function tracked(Business $b, string $section, array $data, ?User $by): Business
@@ -161,6 +286,44 @@ class BusinessService
         if ($oldPath !== $newPath) {
             \App\Models\Redirect::create(['scope' => 'portal', 'from_path' => $oldPath, 'to_path' => $newPath, 'status_code' => 301, 'is_automatic' => 1]);
         }
+    }
+
+    /** Imposta manualmente lo slug (admin / SEO). Crea redirect 301 se l'URL cambia. */
+    public function updateSlug(Business $b, string $requested, ?User $by = null): Business
+    {
+        $slug = Str::slug(trim($requested), '-', 'it');
+        if ($slug === '') {
+            throw new ApiException('VALIDATION_ERROR', 'Slug non valido', 422, ['fields' => ['slug' => ['Usa solo lettere minuscole, numeri e trattini']]]);
+        }
+        $taken = Business::withTrashed()->where('slug', $slug)->where('id', '!=', $b->id)->exists();
+        if ($taken) {
+            throw new ApiException('VALIDATION_ERROR', 'Slug gia\' in uso', 422, ['fields' => ['slug' => ['Slug gia\' usato da un\'altra attivita\'']]]);
+        }
+        if ($slug === $b->slug) {
+            return $b;
+        }
+        $oldPath = app(BusinessReadModel::class)->build($b)['url_path'];
+        $old = ['slug' => $b->slug];
+        $b->slug = $slug;
+        $b->save();
+        $newPath = app(BusinessReadModel::class)->build($b)['url_path'];
+        if ($oldPath !== $newPath) {
+            \App\Models\Redirect::create([
+                'scope' => 'portal',
+                'from_path' => $oldPath,
+                'to_path' => $newPath,
+                'status_code' => 301,
+                'is_automatic' => 1,
+            ]);
+        }
+        BusinessRevision::create([
+            'business_id' => $b->id,
+            'user_id' => $by?->id,
+            'section' => 'slug',
+            'changes' => ['old' => $old, 'new' => ['slug' => $slug]],
+        ]);
+
+        return $b->fresh();
     }
 
     public function contacts(Business $b)

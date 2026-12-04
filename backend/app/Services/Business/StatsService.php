@@ -25,21 +25,38 @@ class StatsService
 
     public function __construct(private FeatureGate $gate) {}
 
-    public function track(int $businessId, string $type, string $source, ?string $sessionHash, ?string $referrer, string $userAgent, ?int $websiteId = null): void
+    public function track(int $businessId, string $type, string $source, ?string $sessionHash, ?string $referrer, string $userAgent, ?int $websiteId = null, array $location = []): void
     {
         $device = $this->device($userAgent);
         if ($device === 'bot') {
             return; // i bot non vengono conteggiati
         }
+        $col = self::COLUMNS[$type];
+        // Visite scheda/sito: un solo conteggio per IP+UA (session_hash) nella giornata di calendario DB.
+        $isNewVisitor = false;
+        if (in_array($type, ['listing_view', 'website_view'], true) && $sessionHash) {
+            $alreadyToday = StatisticEvent::withoutGlobalScopes()
+                ->where('business_id', $businessId)
+                ->where('session_hash', $sessionHash)
+                ->where('event_type', $type)
+                ->whereRaw('DATE(created_at) = CURDATE()')
+                ->exists();
+            if ($alreadyToday) {
+                return;
+            }
+            $isNewVisitor = ! StatisticEvent::withoutGlobalScopes()
+                ->where('business_id', $businessId)
+                ->where('session_hash', $sessionHash)
+                ->whereIn('event_type', ['listing_view', 'website_view'])
+                ->whereRaw('DATE(created_at) = CURDATE()')
+                ->exists();
+        }
         StatisticEvent::create([
             'business_id' => $businessId, 'website_id' => $websiteId, 'event_type' => $type, 'source' => $source,
             'session_hash' => $sessionHash, 'referrer_host' => $referrer ? substr((string) parse_url($referrer, PHP_URL_HOST), 0, 191) : null,
-            'device' => $device,
+            'device' => $device, 'country' => $location['country'] ?? null, 'visitor_city' => $location['city'] ?? null,
+            'visitor_region' => $location['region'] ?? null, 'visitor_latitude' => $location['latitude'] ?? null, 'visitor_longitude' => $location['longitude'] ?? null,
         ]);
-        $col = self::COLUMNS[$type];
-        $isNewVisitor = in_array($type, ['listing_view', 'website_view'], true) && $sessionHash
-            && StatisticEvent::withoutGlobalScopes()->where('business_id', $businessId)->where('session_hash', $sessionHash)
-                ->where('created_at', '>=', now()->startOfDay())->count() === 1;
         DB::statement(
             "INSERT INTO business_statistics (business_id, date, $col, unique_visitors, created_at, updated_at) VALUES (?, CURDATE(), 1, ?, NOW(), NOW())
              ON DUPLICATE KEY UPDATE $col = $col + 1, unique_visitors = unique_visitors + VALUES(unique_visitors), updated_at = NOW()",

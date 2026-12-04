@@ -68,7 +68,7 @@ export class PagerComponent {
       <img *ngIf="b.cover || b.logo" [src]="b.cover || b.logo" [alt]="b.name" loading="lazy">
       <div *ngIf="!b.cover && !b.logo" class="biz-card__media-fallback"><lucide-icon name="store" [size]="40"></lucide-icon></div>
       <div class="biz-card__badges">
-        <span *ngIf="b.is_promoted" class="chip chip-warn">In evidenza</span>
+        <span *ngIf="b.is_promoted" class="chip chip-warn"><lucide-icon name="sparkles" [size]="12"></lucide-icon> In evidenza</span>
         <span *ngIf="b.open_now === true" class="chip chip-success">Aperto ora</span>
       </div>
     </div>
@@ -78,7 +78,7 @@ export class PagerComponent {
         <lucide-icon *ngIf="b.is_verified" name="badge-check" class="text-primary flex-shrink-0" title="Verificata" [size]="18"></lucide-icon>
       </div>
       <div class="biz-card__meta">{{ b.primary_category?.name || b.category }} <span *ngIf="b.city">&middot; {{ b.city }}</span></div>
-      <div class="fs-7" *ngIf="b.reviews_count"><ins-stars [value]="b.rating_avg"></ins-stars> <span class="text-muted">{{ b.rating_avg | number:'1.1-1' }} ({{ b.reviews_count }})</span></div>
+      <div class="fs-7 text-muted" *ngIf="b.google_rating != null"><ins-stars [value]="b.google_rating"></ins-stars> {{ b.google_rating | number:'1.1-1' }}<span *ngIf="b.google_reviews_count"> ({{ b.google_reviews_count }})</span> · Google</div>
       <p class="biz-card__desc" *ngIf="b.short_description">{{ b.short_description | slice:0:100 }}{{ b.short_description?.length > 100 ? '...' : '' }}</p>
       <div class="biz-card__footer">
         <span *ngIf="b.distance_km !== undefined && b.distance_km !== null" class="chip chip-soft">{{ b.distance_km | number:'1.1-1' }} km</span>

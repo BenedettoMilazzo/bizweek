@@ -21,6 +21,12 @@ interface PaymentGateway
     /** @return array{session_id:string, url:string, expires_at:?string} */
     public function createCheckout(Business $business, PlanPrice $price, ?Promotion $promotion, int $trialDays, string $successUrl, string $cancelUrl, ?string $customerId): array;
 
+    /**
+     * Recupera una Checkout Session (per conferma post-redirect).
+     * @return array{id:string, status:?string, payment_status:?string, customer:?string, subscription:?string, metadata:array, client_reference_id:?string}
+     */
+    public function retrieveCheckoutSession(string $sessionId): array;
+
     public function changePrice(Subscription $sub, PlanPrice $price, bool $prorate): void;
 
     public function cancel(Subscription $sub, bool $atPeriodEnd): void;

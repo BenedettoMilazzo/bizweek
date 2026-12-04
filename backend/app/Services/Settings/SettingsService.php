@@ -130,7 +130,11 @@ class SettingsService
             } elseif ($t === 'number' && is_numeric($v)) {
                 $values[$k] = (float) $v;
             } elseif (is_string($v)) {
-                $values[$k] = trim($v) === '' ? null : trim($v);
+                if (str_starts_with($k, 'stripe.') || str_starts_with($k, 'paypal.') || str_starts_with($k, 'nexi.')) {
+                    $values[$k] = $this->sanitizePaymentCredential($k, $v);
+                } else {
+                    $values[$k] = trim($v) === '' ? null : trim($v);
+                }
             }
             if ($t === 'secret' && ($values[$k] === null || $values[$k] === '')) {
                 unset($values[$k]); // segreto non modificato
@@ -255,5 +259,43 @@ class SettingsService
             // database non ancora migrato o non raggiungibile: resta la configurazione di .env
             logger()->debug('Impostazioni non applicate: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Normalizza chiavi gateway incollate da Dashboard / .env
+     * (spazi, zero-width, virgolette, eventuale KEY=value).
+     */
+    private function sanitizePaymentCredential(string $key, string $value): ?string
+    {
+        $clean = trim($value);
+        $clean = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]+/u', '', $clean) ?? $clean;
+        // Riga .env intera: STRIPE_SECRET="sk_test_..."
+        if (str_contains($clean, '=') && preg_match('/^[A-Z0-9_.]+=\s*(.+)$/i', $clean, $m)) {
+            $clean = trim($m[1]);
+        }
+        $clean = trim($clean);
+        // Virgolette / backtick ai bordi (anche tipografiche).
+        $clean = preg_replace('/^[\s"\'`“”‘’]+|[\s"\'`“”‘’]+$/u', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s+/u', '', $clean) ?? $clean;
+        if ($clean === '') {
+            return null;
+        }
+        // Prefissi Stripe: accetta anche maiuscolo accidentale.
+        if (str_starts_with($key, 'stripe.')) {
+            if (preg_match('/^(pk|sk|rk|whsec|txr)_/i', $clean)) {
+                $parts = explode('_', $clean, 3);
+                if (count($parts) >= 2) {
+                    $parts[0] = strtolower($parts[0]);
+                    if (isset($parts[1]) && in_array(strtolower($parts[1]), ['test', 'live'], true)) {
+                        $parts[1] = strtolower($parts[1]);
+                    }
+                    $clean = implode('_', $parts);
+                } else {
+                    $clean = strtolower(substr($clean, 0, 6)).substr($clean, 6);
+                }
+            }
+        }
+
+        return $clean;
     }
 }

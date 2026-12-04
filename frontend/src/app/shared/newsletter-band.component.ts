@@ -97,6 +97,7 @@ import { RecaptchaService } from '../core/recaptcha.service';
                   placeholder="La tua email" autocomplete="email" aria-label="Email newsletter">
               </div>
               <button class="btn btn-accent" type="submit" [disabled]="busy || !consent">{{ busy ? 'Invio...' : buttonLabel }}</button>
+              <p class="fs-8 text-muted mt-2 mb-0" *ngIf="captcha.enabled">Protetto da reCAPTCHA</p>
             </div>
             <label class="consent">
               <input type="checkbox" [(ngModel)]="consent" name="nlConsent" required>
@@ -126,7 +127,7 @@ export class NewsletterBandComponent implements OnInit {
   error = '';
   done = '';
 
-  constructor(private api: ApiService, private settings: SiteSettings, private captcha: RecaptchaService) {}
+  constructor(private api: ApiService, private settings: SiteSettings, public captcha: RecaptchaService) {}
 
   ngOnInit() {
     this.refresh();

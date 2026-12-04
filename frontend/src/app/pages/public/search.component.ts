@@ -65,6 +65,6 @@ export class SearchComponent implements OnInit {
   page(n: number) { this.router.navigate(['/cerca'], { queryParams: { page: n }, queryParamsHandling: 'merge' }); }
   nearMe() {
     if (!navigator.geolocation) { return; }
-    navigator.geolocation.getCurrentPosition(pos => { this.f.lat = pos.coords.latitude.toFixed(5); this.f.lng = pos.coords.longitude.toFixed(5); this.f.sort = 'distance'; this.f.where = ''; this.apply(); });
+    navigator.geolocation.getCurrentPosition(pos => { this.f.lat = pos.coords.latitude.toFixed(5); this.f.lng = pos.coords.longitude.toFixed(5); try { localStorage.setItem('ins_visitor_geo', JSON.stringify({ latitude: this.f.lat, longitude: this.f.lng })); } catch {} this.f.sort = 'distance'; this.f.where = ''; this.apply(); });
   }
 }

@@ -25,4 +25,5 @@ class Subscription extends Model
     protected $hidden = ['current_flag'];
     public function plan() { return $this->belongsTo(SubscriptionPlan::class, 'plan_id'); }
     public function price() { return $this->belongsTo(PlanPrice::class, 'plan_price_id'); }
+    public function user() { return $this->belongsTo(User::class); }
 }

@@ -94,6 +94,7 @@ class CustomerAreaController extends Controller
             'items.*.quantity' => 'required|integer|min:1|max:99',
             'fulfilment' => 'nullable|in:pickup,delivery',
             'delivery_address' => 'nullable|required_if:fulfilment,delivery|string|max:255',
+            'payment_method' => 'nullable|in:bank_transfer,cash,stripe,paypal,nexi,other,bank,bonifico,contante,contanti',
             'phone' => 'nullable|string|max:40',
             'notes' => 'nullable|string|max:1000',
             'coupon_code' => 'nullable|string|max:40',

@@ -78,8 +78,8 @@ class SettingsTest extends TestCase
         $this->assertSame('sk_test_TESTQA1234567890', config('services.stripe.secret'));
         $this->assertSame('TEST QA S.r.l.', config('insegna.issuer.name'));
         $this->assertSame(7 * 1440, config('sanctum.expiration'));
-        // interruttore generale dei pagamenti
-        $this->set(['payments.enabled' => false]);
+        // toggle Stripe: spegne anche il flag pubblico derivato payments.enabled
+        $this->set(['payments.stripe_enabled' => false]);
         $this->assertFalse($this->getJson('/api/v1/public/settings')->json('data')['payments.enabled']);
     }
 

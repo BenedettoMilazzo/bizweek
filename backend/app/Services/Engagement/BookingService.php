@@ -115,10 +115,8 @@ class BookingService
         $cfg = $this->availabilityConfig($b);
         $public = $this->publicConfig($cfg);
         $public['require_party_size'] = $this->requiresPartySize($b, $cfg);
-
-        if (! $cfg['enabled']) {
-            return ['days' => new \stdClass(), 'config' => $public];
-        }
+        // Genera sempre gli slot dal calendario (anche se l'agenda non e' "attiva"):
+        // la scheda pubblica mostra giorno/orario; createPublic decide se accettare.
 
         $fromDay = Carbon::parse($from)->startOfDay();
         $toDay = Carbon::parse($to)->endOfDay();
@@ -357,7 +355,9 @@ class BookingService
             $b->load('categories');
         }
         foreach ($b->categories as $c) {
-            if (preg_match('/ristoraz|food|ristorant|bar|pizzer/i', (string) $c->slug)) {
+            $slug = (string) ($c->slug ?? '');
+            $name = (string) ($c->name ?? '');
+            if (preg_match('/ristoraz|food|ristorant|bar|pizzer|trattor|oster|pub|birr|enotec/i', $slug.' '.$name)) {
                 return true;
             }
         }
@@ -373,7 +373,8 @@ class BookingService
             'confirm_message' => $cfg['confirm_message'],
             'slot_minutes' => (int) $cfg['slot_minutes'],
             'max_party_size' => (int) $cfg['max_party_size'],
-            'require_party_size' => $cfg['require_party_size'],
+            // Esposto come booleano risolto dal chiamante (requiresPartySize).
+            'require_party_size' => (bool) ($cfg['require_party_size'] ?? false),
             'max_days_ahead' => (int) $cfg['max_days_ahead'],
             'lead_hours' => (int) $cfg['lead_hours'],
         ];

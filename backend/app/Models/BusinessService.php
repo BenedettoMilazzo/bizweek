@@ -16,7 +16,13 @@ class BusinessService extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'seo_noindex' => 'boolean',
         'price_from' => 'float',
-        'price_to' => 'float'
+        'price_to' => 'float',
     ];
+
+    public function media()
+    {
+        return $this->belongsTo(BusinessMedia::class, 'media_id');
+    }
 }

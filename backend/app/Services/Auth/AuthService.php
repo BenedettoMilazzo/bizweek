@@ -23,7 +23,8 @@ class AuthService
         if (! $this->settings->bool('site.registration_open')) {
             throw new ApiException('REGISTRATION_CLOSED', 'Le registrazioni sono momentaneamente chiuse', 403);
         }
-        $user = DB::transaction(function () use ($data) {
+        $accountType = ($data['account_type'] ?? 'customer') === 'user' ? 'user' : 'customer';
+        $user = DB::transaction(function () use ($data, $accountType) {
             $user = User::create([
                 'first_name' => $data['first_name'],
                 'last_name' => $data['last_name'],
@@ -34,11 +35,28 @@ class AuthService
                 'marketing_consent_at' => ! empty($data['marketing_consent']) ? now() : null,
             ]);
             // livello di accesso scelto in registrazione: cliente (default) oppure titolare di attivita'
-            app(\App\Services\Access\AccountLevelService::class)->assign($user, ($data['account_type'] ?? 'customer') === 'user' ? 'user' : 'customer');
+            app(\App\Services\Access\AccountLevelService::class)->assign($user, $accountType);
             event(new Registered($user)); // invia la mail di verifica (in sviluppo MAIL_MAILER=log)
             return $user;
         });
         $this->audit->log('auth.registered', $user);
+        try {
+            $user->notify(new \App\Notifications\UserRegisteredNotification($accountType));
+        } catch (\Throwable $e) {
+            logger()->warning('Email benvenuto registrazione non inviata: '.$e->getMessage());
+        }
+        app(\App\Services\Settings\StaffNotifier::class)->notify(
+            'user_registered',
+            'Nuova registrazione',
+            sprintf(
+                '%s %s <%s> si e\' registrato come %s',
+                $user->first_name,
+                $user->last_name,
+                $user->email,
+                $accountType === 'user' ? 'titolare (user)' : 'cliente (customer)'
+            ),
+            '/admin/utenti'
+        );
         if ($user->marketing_consent_at) { // consenso marketing: iscrizione alla newsletter configurata (mai bloccante)
             try { $this->integrations->subscribe($user); } catch (\Throwable $e) { logger()->warning('Iscrizione newsletter non riuscita: '.$e->getMessage()); }
         }
@@ -130,7 +148,10 @@ class AuthService
     public function profile(User $user): array
     {
         $user->loadMissing('roles');
-        $memberships = $user->memberships()->with(['business:id,uuid,name,slug,status', 'role:id,name,label'])->get();
+        $memberships = $user->memberships()
+            ->whereHas('business', fn ($b) => $b->whereNull('deleted_at'))
+            ->with(['business:id,uuid,name,slug,status', 'role:id,name,label'])
+            ->get();
         return [
             'id' => $user->id,
             'uuid' => $user->uuid,
@@ -145,15 +166,24 @@ class AuthService
             'admin_sections' => app(\App\Services\Access\SectionAccessService::class)->allowed($user),
             'two_factor_enabled' => $this->twoFactor->enabled($user),
             'platform_permissions' => $user->isPlatformAdmin() ? $user->platformPermissions() : [],
-            'businesses' => $memberships->filter(fn ($m) => $m->business)->map(fn ($m) => [
-                'id' => $m->business->id,
-                'uuid' => $m->business->uuid,
-                'name' => $m->business->name,
-                'slug' => $m->business->slug,
-                'status' => $m->business->status,
-                'role' => $m->role->name,
-                'permissions' => \App\Support\Tenancy\TenantContext::effectivePermissions($m->load('role.permissions')),
-            ])->values(),
+            'businesses' => $memberships->filter(fn ($m) => $m->business)->map(function ($m) {
+                $settings = $m->business->settings ?? [];
+                $ecommerce = is_array($settings['ecommerce'] ?? null) ? $settings['ecommerce'] : [];
+
+                return [
+                    'id' => $m->business->id,
+                    'uuid' => $m->business->uuid,
+                    'name' => $m->business->name,
+                    'slug' => $m->business->slug,
+                    'status' => $m->business->status,
+                    'role' => $m->role->name,
+                    'permissions' => \App\Support\Tenancy\TenantContext::effectivePermissions($m->load('role.permissions')),
+                    'online_sales' => (bool) ($ecommerce['enabled'] ?? false),
+                    'catalog_kind' => in_array(($settings['catalog_kind'] ?? null), ['products', 'services'], true)
+                        ? $settings['catalog_kind']
+                        : 'services',
+                ];
+            })->values(),
         ];
     }
 }

@@ -198,6 +198,12 @@ const ANALYTICS_NAMES: Record<string, string> = {
     .ref-table { width: 100%; font-size: .85rem; }
     .ref-table th { color: #64748B; font-weight: 500; border-bottom: 1px solid #E2E8F0; padding: .4rem 0; }
     .ref-table td { padding: .45rem 0; border-bottom: 1px solid #F1F5F9; }
+    .zone-tabs { display: flex; gap: .35rem; margin-bottom: .75rem; }
+    .zone-tabs button {
+      border: 1px solid #E2E8F0; background: #fff; border-radius: 999px;
+      padding: .25rem .75rem; font-size: .8rem; color: #64748B;
+    }
+    .zone-tabs button.active { background: #EEF2FF; border-color: #C7D2FE; color: #4338CA; font-weight: 600; }
   `],
   template: `
   <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
@@ -226,7 +232,7 @@ const ANALYTICS_NAMES: Record<string, string> = {
   <ng-container *ngIf="d && !loading">
     <div class="today-strip" *ngIf="d.today as t">
       <span class="today-chip"><lucide-icon name="eye" [size]="14"></lucide-icon> Oggi unici: <strong>{{ t.unique_views_today || 0 }}</strong></span>
-      <span class="today-chip"><lucide-icon name="layout" [size]="14"></lucide-icon> Scheda: <strong>{{ t.listing_views_today || 0 }}</strong></span>
+      <span class="today-chip"><lucide-icon name="layout-dashboard" [size]="14"></lucide-icon> Scheda: <strong>{{ t.listing_views_today || 0 }}</strong></span>
       <span class="today-chip"><lucide-icon name="globe" [size]="14"></lucide-icon> Sito: <strong>{{ t.website_views_today || 0 }}</strong></span>
       <span class="today-chip"><lucide-icon name="mouse-pointer-click" [size]="14"></lucide-icon> Contatti: <strong>{{ t.contacts_today || 0 }}</strong></span>
     </div>
@@ -302,6 +308,53 @@ const ANALYTICS_NAMES: Record<string, string> = {
 
     <div class="row g-3 mb-3">
       <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Visite per scheda</h2>
+        <table class="ref-table" *ngIf="d.top_businesses?.length">
+          <thead><tr><th>Attivita'</th><th class="text-end">Scheda</th><th class="text-end">Unici</th><th class="text-end">Sito</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let b of d.top_businesses">
+              <td>{{ b.name }}</td>
+              <td class="text-end"><strong>{{ b.listing_views }}</strong></td>
+              <td class="text-end">{{ b.unique_visitors }}</td>
+              <td class="text-end">{{ b.website_views }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="text-muted fs-7 mb-0" *ngIf="!d.top_businesses?.length">Nessuna visita a schede nel periodo.</p>
+      </div></div></div>
+      <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Visite per zona</h2>
+        <div class="zone-tabs">
+          <button type="button" [class.active]="zoneTab === 'province'" (click)="zoneTab = 'province'">Provincia</button>
+          <button type="button" [class.active]="zoneTab === 'city'" (click)="zoneTab = 'city'">Citta'</button>
+        </div>
+        <table class="ref-table" *ngIf="zoneTab === 'province' && d.by_province?.length">
+          <thead><tr><th>Provincia</th><th class="text-end">Scheda</th><th class="text-end">Unici</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let z of d.by_province">
+              <td>{{ z.name }} <span class="text-muted" *ngIf="z.code">({{ z.code }})</span></td>
+              <td class="text-end"><strong>{{ z.listing_views }}</strong></td>
+              <td class="text-end">{{ z.unique_visitors }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <table class="ref-table" *ngIf="zoneTab === 'city' && d.by_city?.length">
+          <thead><tr><th>Citta'</th><th class="text-end">Scheda</th><th class="text-end">Unici</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let z of d.by_city">
+              <td>{{ z.name }} <span class="text-muted" *ngIf="z.province">({{ z.province }})</span></td>
+              <td class="text-end"><strong>{{ z.listing_views }}</strong></td>
+              <td class="text-end">{{ z.unique_visitors }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="text-muted fs-7 mb-0" *ngIf="zoneTab === 'province' && !d.by_province?.length">Nessun dato per provincia.</p>
+        <p class="text-muted fs-7 mb-0" *ngIf="zoneTab === 'city' && !d.by_city?.length">Nessun dato per citta'.</p>
+      </div></div></div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
         <h2 class="section-title">Top referrer</h2>
         <table class="ref-table" *ngIf="d.top_referrers?.length">
           <thead><tr><th>Origine</th><th class="text-end">Eventi</th></tr></thead>
@@ -369,6 +422,7 @@ export class AdminAnalyticsComponent implements OnInit {
   loading = true;
   error = '';
   resetBusy = false;
+  zoneTab: 'province' | 'city' = 'province';
   names = ANALYTICS_NAMES;
   trafficKeys = [
     'listing_views', 'website_views', 'unique_visitors', 'search_impressions',
@@ -385,6 +439,7 @@ export class AdminAnalyticsComponent implements OnInit {
   zeroOnly = false;
   logsLoading = false;
   logsDenied = false;
+  objectEntries(value: Record<string, number> | null | undefined): [string, number][] { return Object.entries(value || {}) as [string, number][]; }
 
   readonly resetConfirmTitle = 'Azzerare i dati analytics?';
   readonly resetConfirmText = 'Verranno eliminati eventi, statistiche giornaliere e log ricerche. Operazione irreversibile.';

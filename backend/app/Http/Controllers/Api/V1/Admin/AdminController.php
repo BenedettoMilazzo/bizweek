@@ -47,20 +47,52 @@ class AdminController extends Controller
     public function updateBusiness(Request $r, int $id)
     {
         $data = $r->validate(['name' => 'sometimes|string|max:191', 'short_description' => 'sometimes|nullable|string|max:300', 'description' => 'sometimes|nullable|string|max:20000',
+            'founded_year' => 'sometimes|nullable|integer|min:1800|max:'.date('Y'),
+            'legal_name' => 'sometimes|nullable|string|max:191', 'vat_number' => 'sometimes|nullable|string|max:20',
+            'tax_code' => 'sometimes|nullable|string|max:20', 'rea_number' => 'sometimes|nullable|string|max:30',
+            'sdi_code' => 'sometimes|nullable|string|max:7', 'pec_email' => 'sometimes|nullable|email|max:191',
+            'logo_media_id' => 'sometimes|nullable|integer', 'cover_media_id' => 'sometimes|nullable|integer',
             'seo_title' => 'sometimes|nullable|string|max:70', 'seo_description' => 'sometimes|nullable|string|max:170', 'seo_noindex' => 'sometimes|boolean',
             'og_title' => 'sometimes|nullable|string|max:120', 'og_description' => 'sometimes|nullable|string|max:300',
             'twitter_title' => 'sometimes|nullable|string|max:120', 'twitter_description' => 'sometimes|nullable|string|max:300',
-            'slug' => 'sometimes|string|max:191', 'keywords' => 'sometimes|array|max:30', 'keywords.*' => 'string|max:80']);
-        return ApiResponse::ok($this->admin->updateBusiness($id, $data, $r->user()));
+            'slug' => 'sometimes|string|max:191', 'keywords' => 'sometimes|array|max:30', 'keywords.*' => 'string|max:80',
+            'settings' => 'sometimes|array',
+            'settings.google_place_id' => 'sometimes|nullable|string|max:255',
+            'settings.owner_name' => 'sometimes|nullable|string|max:191',
+            'settings.messaging' => 'sometimes|nullable|array',
+            'settings.bookings' => 'sometimes|nullable|array',
+            'settings.ecommerce' => 'sometimes|nullable|array',
+            'settings.payments' => 'sometimes|nullable|array',
+            'owner_user_id' => 'sometimes|nullable|integer|exists:users,id',
+            'primary_id' => 'sometimes|nullable|integer|exists:categories,id',
+            'secondary_ids' => 'sometimes|array|max:4',
+            'secondary_ids.*' => 'integer|exists:categories,id',
+            'tags' => 'sometimes|array|max:20',
+            'tags.*' => 'string|max:100',
+            'contacts' => 'sometimes|array',
+        ]);
+        $this->admin->updateBusiness($id, $data, $r->user());
+        return ApiResponse::ok($this->admin->business($id));
     }
 
     public function businessMediaUpload(Request $r, int $id)
     {
         $b = Business::withTrashed()->findOrFail($id);
-        $data = $r->validate(['file' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:8192', 'collection' => 'required|in:logo,cover,gallery', 'alt_text' => 'nullable|string|max:191']);
-        $media = $this->media->upload($b, $r->file('file'), $data['collection'], $data['alt_text'] ?? null, $r->user()->id);
+        $data = $r->validate([
+            'file' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:8192',
+            'collection' => 'required|in:logo,cover,gallery,product,service',
+            'alt_text' => 'nullable|string|max:191',
+        ]);
+        $media = $this->media->upload($b, $r->file('file'), $data['collection'], $data['alt_text'] ?? null, $r->user()->id, bypassLimit: true);
         $b = $b->fresh();
-        return ApiResponse::created(['media' => $media, 'logo_media_id' => $b->logo_media_id, 'cover_media_id' => $b->cover_media_id, 'logo_url' => $b->logo?->url, 'cover_url' => $b->cover?->url]);
+
+        return ApiResponse::created([
+            'media' => $media,
+            'logo_media_id' => $b->logo_media_id,
+            'cover_media_id' => $b->cover_media_id,
+            'logo_url' => $b->logo?->url,
+            'cover_url' => $b->cover?->url,
+        ]);
     }
 
     public function businessMessages(Request $r, int $id)
@@ -89,7 +121,7 @@ class AdminController extends Controller
     public function storeBusinessProduct(Request $r, int $id)
     {
         $b = Business::withTrashed()->findOrFail($id);
-        return ApiResponse::created($this->catalog->create($b, 'products', $this->productRules($r)));
+        return ApiResponse::created($this->catalog->create($b, 'products', $this->productRules($r), bypassPlanGates: true));
     }
 
     public function updateBusinessProduct(Request $r, int $id, int $productId)
@@ -103,6 +135,24 @@ class AdminController extends Controller
         $b = Business::withTrashed()->findOrFail($id);
         $this->catalog->delete($b, 'products', $productId);
         return ApiResponse::ok(['deleted' => true]);
+    }
+
+    public function importBusinessProducts(Request $r, int $id)
+    {
+        $b = Business::withTrashed()->findOrFail($id);
+        $data = $r->validate([
+            'items' => 'required|array|min:1|max:500',
+            'items.*.name' => 'nullable|string|max:150',
+            'items.*.sku' => 'nullable|string|max:64',
+            'items.*.description' => 'nullable|string|max:3000',
+            'items.*.price' => 'nullable|numeric|min:0|max:9999999',
+            'items.*.sale_price' => 'nullable|numeric|min:0',
+            'items.*.brand' => 'nullable|string|max:100',
+            'items.*.availability' => 'nullable|string|max:40',
+            'items.*.is_active' => 'nullable',
+        ]);
+
+        return ApiResponse::ok($this->catalog->importProducts($b, $data['items'], bypassPlanGates: true));
     }
 
     private function productRules(Request $r, bool $partial = false): array
@@ -124,6 +174,18 @@ class AdminController extends Controller
     {
         $data = $r->validate(['ids' => 'required|array|min:1|max:200', 'ids.*' => 'integer', 'action' => 'required|in:suspend,activate,publish,reject,verify', 'reason' => 'nullable|string|max:255']);
         return ApiResponse::ok(['updated' => $this->admin->bulk($data['ids'], $data['action'], $data['reason'] ?? null, $r->user())]);
+    }
+
+    public function destroyBusiness(int $id, Request $r)
+    {
+        $this->admin->deleteBusiness($id, $r->user());
+        return ApiResponse::ok(['deleted' => true]);
+    }
+
+    public function bulkDeleteBusinesses(Request $r)
+    {
+        $data = $r->validate(['ids' => 'required|array|min:1|max:200', 'ids.*' => 'integer']);
+        return ApiResponse::ok($this->admin->bulkDeleteBusinesses($data['ids'], $r->user()));
     }
 
     public function featureOverrides(Request $r, int $id)
@@ -181,6 +243,25 @@ class AdminController extends Controller
         return ApiResponse::ok(['id' => $cat->id, 'image_path' => null, 'image_url' => null]);
     }
 
+    public function uploadBannerImage(Request $r, int $itemId)
+    {
+        $data = $r->validate(['file' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120']);
+        $banner = \App\Models\Banner::findOrFail($itemId);
+        $ext = strtolower($data['file']->getClientOriginalExtension() ?: 'jpg');
+        $path = $data['file']->storeAs('banners/'.$banner->id, 'image.'.$ext, 'public');
+        if ($banner->image_path && str_starts_with((string) $banner->image_path, 'banners/')) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($banner->image_path);
+        }
+        $banner->image_path = $path;
+        $banner->save();
+
+        return ApiResponse::ok([
+            'id' => $banner->id,
+            'image_path' => $banner->image_path,
+            'image_url' => \Illuminate\Support\Facades\Storage::disk('public')->url($banner->image_path),
+        ]);
+    }
+
     // localita' (sola lettura + correzioni puntuali dei comuni)
     public function regions() { return ApiResponse::ok(Region::orderBy('name')->get()); }
     public function provinces(Request $r) { return ApiResponse::ok(Province::when($r->query('region_id'), fn ($q, $v) => $q->where('region_id', $v))->orderBy('name')->get()); }
@@ -227,6 +308,13 @@ class AdminController extends Controller
         ]);
 
         return ApiResponse::ok($this->admin->updateUser($userId, $data, $r->user()));
+    }
+
+    public function detachUserBusiness(Request $r, int $userId, int $businessId)
+    {
+        $this->admin->detachUserBusiness($userId, $businessId, $r->user());
+
+        return ApiResponse::ok($this->admin->user($userId));
     }
 
     public function uploadUserAvatar(Request $r, int $userId)
@@ -303,6 +391,7 @@ class AdminController extends Controller
     {
         $data = $r->validate([
             'business_id' => 'required|integer|exists:businesses,id',
+            'user_id' => ($subscriptionId <= 0 ? 'required' : 'nullable').'|integer|exists:users,id',
             'plan_code' => 'required|exists:subscription_plans,code',
             'until' => 'nullable|date',
             'interval' => 'nullable|in:month,year',
@@ -322,6 +411,7 @@ class AdminController extends Controller
                 $data['status'] ?? 'active',
                 $data['interval'] ?? 'month',
                 $data['activated_at'] ?? null,
+                isset($data['user_id']) ? (int) $data['user_id'] : null,
             ));
         }
         return ApiResponse::ok($this->admin->updateSubscription($subscriptionId, $data, $r->user()));

@@ -1,4 +1,4 @@
-﻿import { Injectable } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { HttpEvent, HttpHandler, HttpInterceptor, HttpRequest, HttpErrorResponse } from '@angular/common/http';
 import { Observable, throwError, catchError } from 'rxjs';
 import { Router } from '@angular/router';
@@ -22,8 +22,8 @@ export class ApiInterceptor implements HttpInterceptor {
           this.router.navigate(['/accedi'], { queryParams: { r: this.router.url } });
         }
         // Impostazioni > Sicurezza: 2FA obbligatoria per gli amministratori -> pagina di attivazione
-        if (err.status === 403 && err.error?.error?.code === 'TWO_FACTOR_REQUIRED' && !this.router.url.startsWith('/area/sicurezza')) {
-          this.router.navigate(['/area/sicurezza'], { queryParams: { obbligatoria: 1 } });
+        if (err.status === 403 && err.error?.error?.code === 'TWO_FACTOR_REQUIRED' && !this.router.url.startsWith('/admin/sicurezza')) {
+          this.router.navigate(['/admin/sicurezza'], { queryParams: { obbligatoria: 1 } });
         }
         return throwError(() => err);
       }),

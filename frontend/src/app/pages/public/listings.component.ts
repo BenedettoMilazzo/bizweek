@@ -431,6 +431,7 @@ export class ListingsComponent implements OnInit {
         this.geoBusy = false;
         this.f.lat = +pos.coords.latitude.toFixed(6);
         this.f.lng = +pos.coords.longitude.toFixed(6);
+        try { localStorage.setItem('ins_visitor_geo', JSON.stringify({ latitude: this.f.lat, longitude: this.f.lng })); } catch {}
         this.f.where = '';
         if (this.f.sort === 'relevance') { this.f.sort = 'distance'; }
         this.geoMsg = 'Posizione rilevata: mostriamo le attivita\' nel raggio selezionato.';

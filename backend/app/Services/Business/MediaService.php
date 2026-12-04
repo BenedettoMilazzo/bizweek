@@ -30,9 +30,9 @@ class MediaService
         return BusinessMedia::withoutGlobalScopes()->where('business_id', $b->id)->whereNull('deleted_at')->whereIn('kind', ['video_embed', 'video_file'])->count();
     }
 
-    public function upload(Business $b, UploadedFile $file, string $collection, ?string $alt, ?int $userId): BusinessMedia
+    public function upload(Business $b, UploadedFile $file, string $collection, ?string $alt, ?int $userId, bool $bypassLimit = false): BusinessMedia
     {
-        if (! in_array($collection, ['logo', 'cover'], true)) {
+        if (! $bypassLimit && ! in_array($collection, ['logo', 'cover'], true)) {
             $this->gate->ensureWithinLimit($b, 'gallery.max_images', $this->imageCount($b));
         }
         $info = @getimagesize($file->getRealPath());

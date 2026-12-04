@@ -6,9 +6,9 @@ use App\Models\Banner;
 use App\Models\Business;
 use App\Models\Category;
 use App\Models\CmsPage;
-use App\Models\FeaturedPlacement;
 use App\Models\Municipality;
 use App\Models\Province;
+use App\Models\Subscription;
 use Illuminate\Support\Facades\Cache;
 
 /** Dati pubblici del portale: home, albero categorie, landing categoria+localita', pagine CMS, banner. */
@@ -43,11 +43,19 @@ class CatalogueService
 
     public function home(): array
     {
-        $featuredIds = FeaturedPlacement::whereIn('placement', ['home_featured', 'home_recommended'])
-            ->where('starts_at', '<=', now())->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
-            ->orderBy('sort_order')->pluck('business_id')->all();
-        [, $featured] = $featuredIds ? $this->search->search(['sort' => 'relevance', 'per_page' => 50], log: false) : [null, collect()];
-        $featured = collect($featured)->whereIn('id', $featuredIds)->values();
+        // In evidenza = attivita' pubblicate con abbonamento PREMIUM attivo/in prova
+        $featuredIds = Subscription::withoutGlobalScopes()
+            ->join('subscription_plans', 'subscription_plans.id', '=', 'subscriptions.plan_id')
+            ->where('subscription_plans.code', 'PREMIUM')
+            ->whereIn('subscriptions.status', ['active', 'trialing'])
+            ->pluck('subscriptions.business_id')
+            ->unique()
+            ->values()
+            ->all();
+        [, $featured] = $featuredIds
+            ? $this->search->search(['ids' => $featuredIds, 'sort' => 'recent', 'per_page' => 50], log: false)
+            : [null, collect()];
+        $featured = collect($featured)->map(fn ($b) => array_merge($b, ['is_promoted' => true]))->values();
         [, $recent] = $this->search->search(['sort' => 'recent', 'per_page' => 8], log: false);
         [, $top] = $this->search->search(['sort' => 'rating', 'per_page' => 8], log: false);
         return [

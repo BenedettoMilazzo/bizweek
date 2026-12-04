@@ -4,6 +4,7 @@
 /frontend/.angular/
 /backend/vendor/
 /backend/.env
+/.deploy/ftp.env
 /backend/.phpunit.cache/
 /backend/storage/logs/*
 !/backend/storage/logs/.gitignore

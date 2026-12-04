@@ -4,6 +4,7 @@ namespace App\Services\Business;
 
 use App\Models\Business;
 use App\Models\BusinessReview;
+use App\Models\BusinessStatistic;
 use App\Services\Billing\EntitlementService;
 use App\Services\Builder\PublicSiteService;
 use App\Services\Engagement\BookingService;
@@ -21,7 +22,13 @@ class BusinessReadModel
     public function for(Business $business): array
     {
         $key = sprintf('business:%d:read:%s', $business->id, optional($business->updated_at)->timestamp);
-        return Cache::remember($key, now()->addHours(6), fn () => $this->build($business));
+        $data = Cache::remember($key, now()->addHours(6), fn () => $this->build($business));
+        // Fuori cache: le visite crescono a ogni hit e devono restare aggiornate.
+        $data['listing_views_total'] = (int) BusinessStatistic::withoutGlobalScopes()
+            ->where('business_id', $business->id)
+            ->sum('listing_views');
+
+        return $data;
     }
 
     public function build(Business $b): array
@@ -31,7 +38,8 @@ class BusinessReadModel
             'contacts' => fn ($q) => $q->withoutGlobalScopes()->where('is_public', 1)->orderBy('sort_order'),
             'openingHours' => fn ($q) => $q->withoutGlobalScopes(),
             'specialHours' => fn ($q) => $q->withoutGlobalScopes()->where('date', '>=', now()->toDateString())->orderBy('date')->limit(20),
-            'media' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'ready')->orderBy('sort_order'),
+            // withoutGlobalScopes toglie anche SoftDeletes: escludiamo deleted_at esplicitamente
+            'media' => fn ($q) => $q->withoutGlobalScopes()->whereNull('deleted_at')->where('status', 'ready')->orderBy('sort_order'),
             'services' => fn ($q) => $q->withoutGlobalScopes()->where('is_active', 1),
             'products' => fn ($q) => $q->withoutGlobalScopes()->where('is_active', 1),
             'socialLinks' => fn ($q) => $q->withoutGlobalScopes(),
@@ -75,6 +83,8 @@ class BusinessReadModel
             'is_verified' => (bool) $b->is_verified,
             'rating_avg' => (float) $b->rating_avg,
             'reviews_count' => (int) $b->reviews_count,
+            'google_rating' => $b->google_rating !== null ? (float) $b->google_rating : null,
+            'google_reviews_count' => $b->google_reviews_count !== null ? (int) $b->google_reviews_count : null,
             'logo' => $b->logo?->url,
             'cover' => $b->cover?->url,
             'seo' => ['title' => $b->seo_title, 'description' => $b->seo_description, 'noindex' => (bool) $b->seo_noindex, 'og_title' => $b->og_title, 'og_description' => $b->og_description, 'twitter_title' => $b->twitter_title, 'twitter_description' => $b->twitter_description],
@@ -99,12 +109,45 @@ class BusinessReadModel
             'attributes' => $b->attributeValues->map(fn ($v) => ['code' => $v->attribute?->code, 'label' => $v->attribute?->label, 'type' => $v->attribute?->type, 'value' => $v->value_bool ?? $v->value_number ?? $v->value_text ?? $v->value_json])->values(),
             'reviews' => $reviews,
             'bookings' => $this->publicBookingsSummary($b),
+            'public_tabs' => $this->publicTabsVisibility($b),
             'plan_features' => ['full_profile' => $full, 'branding_remove' => (bool) ($features['branding.remove'] ?? false)],
             'updated_at' => $b->updated_at?->toIso8601String(),
             // Sito: preferisci contatti.website; altrimenti URL pubblicato piattaforma; anteprima se solo bozza
             'website_url' => ($full ? $contactOf('website') : null) ?: app(PublicSiteService::class)->liveUrlFor($b->id),
             'website_preview_url' => app(PublicSiteService::class)->previewUrlFor($b->id),
         ];
+    }
+
+    /** Visibilità tab Prenota / Contatti sulla scheda pubblica (default: entrambe visibili). */
+    private function publicTabsVisibility(Business $b): array
+    {
+        $tabs = is_array($b->settings['public_tabs'] ?? null) ? $b->settings['public_tabs'] : [];
+
+        return [
+            'booking' => array_key_exists('booking', $tabs) ? $this->flagOn($tabs['booking'], true) : true,
+            'contacts' => array_key_exists('contacts', $tabs) ? $this->flagOn($tabs['contacts'], true) : true,
+        ];
+    }
+
+    /** Interpreta flag di visibilità (gestisce false/0/"0"/"false"). */
+    private function flagOn(mixed $value, bool $default = true): bool
+    {
+        if ($value === null) {
+            return $default;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (int) $value !== 0;
+        }
+        if (is_string($value)) {
+            $filtered = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+            return $filtered === null ? $default : $filtered;
+        }
+
+        return (bool) $value;
     }
 
     private function publicBookingsSummary(Business $b): array

@@ -41,7 +41,7 @@ class AdminCrudService
             ]],
             'banners' => ['model' => \App\Models\Banner::class, 'search' => ['title'], 'order' => ['sort_order', 'asc'], 'rules' => fn ($id) => [
                 'title' => 'required|string|max:150', 'placement' => 'required|in:home_hero,home_middle,search_sidebar,category_top,business_sidebar',
-                'image_path' => 'required|string|max:255', 'link_url' => 'nullable|url|max:500', 'category_id' => 'nullable|integer|exists:categories,id',
+                'image_path' => 'nullable|string|max:255', 'link_url' => 'nullable|url|max:500', 'category_id' => 'nullable|integer|exists:categories,id',
                 'province_id' => 'nullable|integer|exists:provinces,id', 'starts_at' => 'nullable|date', 'ends_at' => 'nullable|date|after:starts_at',
                 'is_active' => 'boolean', 'sort_order' => 'nullable|integer',
             ]],
@@ -109,6 +109,15 @@ class AdminCrudService
         $old = $model->exists ? $model->getAttributes() : [];
         // transazione: se after() rifiuta (es. categoria figlia di se stessa) non resta nulla di salvato
         return \Illuminate\Support\Facades\DB::transaction(function () use ($resource, $d, $model, $data, $userId, $id, $old) {
+            // sort_order NOT NULL: coercizione qui (prima di prepare) perche' la chiamata dinamica
+            // non garantisce il passaggio by-ref di $data su tutti i build PHP.
+            if (in_array($resource, ['categories', 'attributes', 'banners', 'featured-placements', 'templates'], true)) {
+                if (! array_key_exists('sort_order', $data) || $data['sort_order'] === null || $data['sort_order'] === '') {
+                    $data['sort_order'] = $model->exists ? (int) ($model->sort_order ?? 0) : 0;
+                } else {
+                    $data['sort_order'] = (int) $data['sort_order'];
+                }
+            }
             $this->{'prepare'.Str::studly($resource)}($model, $data, $userId);
             $model->fill($data + ($d['scope'] ?? []));
             $model->save();
@@ -135,15 +144,35 @@ class AdminCrudService
         throw new \BadMethodCallException($name);
     }
 
-    private function prepareCategories(Model $m, array &$data): void
+    private function prepareCategories(Model $m, array &$data, ?int $userId = null): void
     {
         $data['slug'] = $data['slug'] ?? $m->slug ?? Str::slug($data['name']);
+        // sort_order NOT NULL in DB: nullable in validation becomes null without a default
+        if (! array_key_exists('sort_order', $data) || $data['sort_order'] === null || $data['sort_order'] === '') {
+            $data['sort_order'] = $m->exists ? (int) ($m->sort_order ?? 0) : 0;
+        } else {
+            $data['sort_order'] = (int) $data['sort_order'];
+        }
         if (! $m->exists) { $m->forceFill(['path' => '', 'depth' => 0]); }
     }
 
     private function prepareTags(Model $m, array &$data): void
     {
         $data['slug'] = $data['slug'] ?? $m->slug ?? Str::slug($data['name']);
+    }
+
+    private function prepareAttributes(Model $m, array &$data): void
+    {
+        if (! array_key_exists('sort_order', $data) || $data['sort_order'] === null) {
+            $data['sort_order'] = $m->exists ? (int) ($m->sort_order ?? 0) : 0;
+        }
+    }
+
+    private function prepareBanners(Model $m, array &$data): void
+    {
+        if (! array_key_exists('sort_order', $data) || $data['sort_order'] === null) {
+            $data['sort_order'] = $m->exists ? (int) ($m->sort_order ?? 0) : 0;
+        }
     }
 
     private function prepareCmsPages(Model $m, array &$data, ?int $userId): void

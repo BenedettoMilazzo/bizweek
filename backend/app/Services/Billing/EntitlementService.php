@@ -85,10 +85,19 @@ class EntitlementService
     {
         $plan = $this->effectivePlan($business);
         $sub = $this->currentSubscription($business);
+        // Se l'unica sottoscrizione e' incomplete (offline in attesa), il piano effettivo resta FREE
+        // ma mostriamo nome/codice del piano richiesto nella card abbonamento.
+        $displayPlan = $plan;
+        if ($sub && $sub->status === 'incomplete' && $sub->plan) {
+            $displayPlan = $sub->plan;
+        }
+
         return [
-            'plan' => ['code' => $plan->code, 'name' => $plan->name, 'rank_level' => $plan->rank_level],
+            'plan' => ['code' => $displayPlan->code, 'name' => $displayPlan->name, 'rank_level' => $displayPlan->rank_level],
+            'effective_plan' => ['code' => $plan->code, 'name' => $plan->name, 'rank_level' => $plan->rank_level],
             'subscription' => $sub ? [
                 'id' => $sub->id, 'status' => $sub->status, 'plan_code' => $sub->plan?->code,
+                'gateway' => $sub->gateway,
                 'current_period_end' => $sub->current_period_end, 'cancel_at_period_end' => $sub->cancel_at_period_end,
                 'grace_ends_at' => $sub->grace_ends_at, 'trial_ends_at' => $sub->trial_ends_at,
             ] : null,

@@ -1,7 +1,11 @@
-﻿import { Component, EventEmitter, Input, Output, Pipe, PipeTransform } from '@angular/core';
+﻿import { Component, EventEmitter, Input, OnChanges, OnInit, Output, Pipe, PipeTransform, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
+import { ApiService, apiError } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
+import { FollowStatusService } from '../core/follow-status.service';
+import { ToastService } from '../core/toast.service';
 import { BreadcrumbComponent } from './breadcrumb.component';
 import { RevealDirective } from './reveal.directive';
 export { BreadcrumbComponent } from './breadcrumb.component';
@@ -21,7 +25,7 @@ export class EuroPipe implements PipeTransform {
 
 @Component({
   selector: 'ins-stars', standalone: true, imports: [CommonModule],
-  template: `<span class="rating" [attr.aria-label]="'Valutazione ' + value + ' su 5'"><span *ngFor="let s of [1,2,3,4,5]" [class.filled]="s <= round">â˜…</span></span>`,
+  template: `<span class="rating" [attr.aria-label]="'Valutazione ' + value + ' su 5'"><span *ngFor="let s of [1,2,3,4,5]" [class.filled]="s <= round">★</span></span>`,
   styles: [`.rating { letter-spacing: .05em; color: #cbd5e1; } .rating .filled { color: #f59e0b; }`],
 })
 export class StarsComponent { @Input() value = 0; get round() { return Math.round(this.value || 0); } }
@@ -63,16 +67,22 @@ export class PagerComponent {
 @Component({
   selector: 'ins-business-card', standalone: true, imports: [...COMMON, StarsComponent],
   template: `
-  <a class="biz-card" [routerLink]="b.url_path || '/attivita/' + b.slug">
+  <a class="biz-card" [routerLink]="cardPath">
     <div class="biz-card__media">
       <img *ngIf="b.cover || b.logo" [src]="b.cover || b.logo" [alt]="b.name" loading="lazy">
       <div *ngIf="!b.cover && !b.logo" class="biz-card__media-fallback"><lucide-icon name="store" [size]="40"></lucide-icon></div>
       <div class="biz-card__shade" aria-hidden="true"></div>
       <div class="biz-card__badges">
-        <span *ngIf="b.is_promoted" class="chip chip-warn">In evidenza</span>
+        <span *ngIf="b.is_promoted" class="chip chip-warn"><lucide-icon name="sparkles" [size]="12"></lucide-icon> In evidenza</span>
         <span *ngIf="b.open_now === true" class="chip chip-success">Aperto ora</span>
         <span *ngIf="b.open_now === false" class="chip">Chiuso</span>
       </div>
+      <button type="button" class="biz-card__follow" [class.is-on]="following"
+        [attr.aria-label]="following ? 'Smetti di seguire' : 'Segui'"
+        [attr.title]="following ? 'Seguita' : 'Segui'"
+        [disabled]="busy" (click)="onFollowClick($event)">
+        <lucide-icon name="heart" [size]="18"></lucide-icon>
+      </button>
       <div class="biz-card__logo" *ngIf="logoSrc || monogram">
         <img *ngIf="logoSrc" [src]="logoSrc" [alt]="'Logo ' + b.name" loading="lazy" (error)="onLogoError()">
         <span *ngIf="!logoSrc">{{ monogram }}</span>
@@ -85,7 +95,12 @@ export class PagerComponent {
         <lucide-icon *ngIf="b.is_verified" name="badge-check" class="text-primary flex-shrink-0" title="Verificata" [size]="18"></lucide-icon>
       </div>
       <div class="biz-card__meta" *ngIf="b.city"><lucide-icon name="map-pin" [size]="13"></lucide-icon> {{ b.city }}<span *ngIf="b.province"> ({{ b.province }})</span></div>
-      <div class="fs-7" *ngIf="b.reviews_count"><ins-stars [value]="b.rating_avg"></ins-stars> <span class="text-muted">{{ b.rating_avg | number:'1.1-1' }} ({{ b.reviews_count }})</span></div>
+      <div class="biz-card__rating" *ngIf="b.google_rating != null">
+        <ins-stars [value]="b.google_rating"></ins-stars>
+        <span class="biz-card__rating-val">{{ b.google_rating | number:'1.1-1' }}</span>
+        <span class="biz-card__rating-count" *ngIf="b.google_reviews_count">({{ b.google_reviews_count }})</span>
+        <span class="biz-card__rating-src">Google</span>
+      </div>
       <p class="biz-card__desc" *ngIf="b.short_description">{{ b.short_description | slice:0:110 }}{{ b.short_description?.length > 110 ? '...' : '' }}</p>
       <div class="biz-card__footer">
         <span *ngIf="b.distance_km !== undefined && b.distance_km !== null" class="chip chip-soft">{{ b.distance_km | number:'1.1-1' }} km</span>
@@ -94,9 +109,24 @@ export class PagerComponent {
     </div>
   </a>`,
 })
-export class BusinessCardComponent {
+export class BusinessCardComponent implements OnInit, OnChanges {
   @Input() b: any;
+  following = false;
+  busy = false;
   private logoFailed = false;
+
+  constructor(
+    private auth: AuthService,
+    private api: ApiService,
+    private follows: FollowStatusService,
+    private router: Router,
+    private toast: ToastService,
+  ) {}
+
+  get cardPath(): string {
+    return this.b?.url_path || '/attivita/' + (this.b?.slug || '');
+  }
+
   get monogram(): string {
     const n = String(this.b?.name || '').trim();
     if (!n) return '';
@@ -107,6 +137,61 @@ export class BusinessCardComponent {
     return this.b?.logo || this.b?.cover || '';
   }
   onLogoError() { this.logoFailed = true; }
+
+  ngOnInit() { this.syncFollow(); }
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['b'] && !changes['b'].firstChange) { this.syncFollow(); }
+  }
+
+  private syncFollow() {
+    if (!this.b?.id || !this.auth.user || this.auth.isAdmin) {
+      this.following = false;
+      return;
+    }
+    this.follows.ensure().subscribe({
+      next: () => { this.following = this.follows.isFollowing(this.b.id); },
+      error: () => { this.following = false; },
+    });
+  }
+
+  onFollowClick(ev: Event) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (this.busy || !this.b?.id) { return; }
+
+    if (!this.auth.user) {
+      this.router.navigate(['/accedi'], { queryParams: { r: this.cardPath } });
+      return;
+    }
+    if (this.auth.isAdmin) {
+      this.toast.info('Accedi come cliente per seguire le attivita\'.');
+      return;
+    }
+
+    this.busy = true;
+    if (this.following) {
+      this.api.delete('/me/follows/' + this.b.id).subscribe({
+        next: () => {
+          this.busy = false;
+          this.following = false;
+          this.follows.setFollowing(this.b.id, false);
+          this.toast.ok('Non segui piu\' ' + this.b.name);
+        },
+        error: e => { this.busy = false; this.toast.error(apiError(e)); },
+      });
+      return;
+    }
+    this.api.post('/me/follows', { business_id: this.b.id, slug: this.b.slug }).subscribe({
+      next: () => {
+        this.busy = false;
+        this.following = true;
+        this.follows.setFollowing(this.b.id, true);
+        this.toast.ok('Ora segui ' + this.b.name);
+      },
+      error: e => { this.busy = false; this.toast.error(apiError(e)); },
+    });
+  }
 }
 
 @Component({

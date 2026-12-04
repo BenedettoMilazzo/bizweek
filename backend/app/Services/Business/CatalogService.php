@@ -20,7 +20,21 @@ class CatalogService
 
     public function list(Business $b, string $kind)
     {
-        return $this->model($kind)::where('business_id', $b->id)->orderBy('sort_order')->get();
+        return $this->model($kind)::where('business_id', $b->id)
+            ->with('media')
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn ($item) => $this->present($item));
+    }
+
+    public function present($item): array
+    {
+        $data = $item->toArray();
+        unset($data['media']);
+        $data['media_url'] = $item->media?->url;
+        $data['media_id'] = $item->media_id;
+
+        return $data;
     }
 
     public function count(Business $b): int
@@ -44,17 +58,21 @@ class CatalogService
         }
     }
 
-    public function create(Business $b, string $kind, array $data)
+    public function create(Business $b, string $kind, array $data, bool $bypassPlanGates = false)
     {
         $this->checkPrices($data);
-        $this->gate->ensureWithinLimit($b, 'catalog.items.max', $this->count($b));
+        if (! $bypassPlanGates) {
+            $this->gate->ensureWithinLimit($b, 'catalog.items.max', $this->count($b));
+        }
         $cls = $this->model($kind);
         $data['business_id'] = $b->id;
         $data['slug'] = $this->slugs->unique($data['name'], $cls, 'slug', null, 160, ['business_id' => $b->id]);
         $data['sort_order'] = ($cls::where('business_id', $b->id)->max('sort_order') ?? -1) + 1;
         $item = $cls::create($data);
         $b->touch();
-        return $item;
+        $item->load('media');
+
+        return $this->present($item);
     }
 
     public function update(Business $b, string $kind, int $id, array $data)
@@ -66,7 +84,9 @@ class CatalogService
         }
         $item->update($data);
         $b->touch();
-        return $item;
+        $item->load('media');
+
+        return $this->present($item->fresh(['media']));
     }
 
     public function delete(Business $b, string $kind, int $id): void
@@ -83,5 +103,172 @@ class CatalogService
             }
             $b->touch();
         });
+    }
+
+    /**
+     * Import massivo prodotti: aggiorna se SKU coincide, altrimenti crea.
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{created:int,updated:int,skipped:int,errors:array<int,array{row:int,message:string}>,items_count:int}
+     */
+    public function importProducts(Business $b, array $rows, bool $bypassPlanGates = false): array
+    {
+        $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $errors = [];
+        $allowedAvail = ['in_stock', 'out_of_stock', 'on_request', 'preorder'];
+
+        DB::transaction(function () use ($b, $rows, $bypassPlanGates, $allowedAvail, &$created, &$updated, &$skipped, &$errors) {
+            foreach (array_values($rows) as $i => $raw) {
+                $rowNum = $i + 1;
+                try {
+                    $data = $this->normalizeProductImportRow(is_array($raw) ? $raw : [], $allowedAvail);
+                    if ($data === null) {
+                        $skipped++;
+                        continue;
+                    }
+                    $this->checkPrices($data);
+
+                    $sku = $data['sku'] ?? null;
+                    $existing = $sku
+                        ? BusinessProduct::where('business_id', $b->id)->where('sku', $sku)->first()
+                        : null;
+
+                    if ($existing) {
+                        unset($data['business_id']);
+                        if (isset($data['name']) && $data['name'] !== $existing->name) {
+                            $data['slug'] = $this->slugs->unique($data['name'], BusinessProduct::class, 'slug', $existing->id, 160, ['business_id' => $b->id]);
+                        }
+                        $existing->update($data);
+                        $updated++;
+                    } else {
+                        if (! $bypassPlanGates) {
+                            $this->gate->ensureWithinLimit($b, 'catalog.items.max', $this->count($b));
+                        }
+                        $data['business_id'] = $b->id;
+                        $data['slug'] = $this->slugs->unique($data['name'], BusinessProduct::class, 'slug', null, 160, ['business_id' => $b->id]);
+                        $data['sort_order'] = (BusinessProduct::where('business_id', $b->id)->max('sort_order') ?? -1) + 1;
+                        if (! array_key_exists('is_active', $data)) {
+                            $data['is_active'] = true;
+                        }
+                        if (! array_key_exists('availability', $data) || ! $data['availability']) {
+                            $data['availability'] = 'in_stock';
+                        }
+                        BusinessProduct::create($data);
+                        $created++;
+                    }
+                } catch (\Throwable $e) {
+                    $msg = $e instanceof \Illuminate\Validation\ValidationException
+                        ? collect($e->errors())->flatten()->first() ?: $e->getMessage()
+                        : $e->getMessage();
+                    $errors[] = ['row' => $rowNum, 'message' => (string) $msg];
+                    $skipped++;
+                }
+            }
+            $b->touch();
+        });
+
+        return [
+            'created' => $created,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'errors' => $errors,
+            'items_count' => BusinessProduct::where('business_id', $b->id)->count(),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $raw */
+    private function normalizeProductImportRow(array $raw, array $allowedAvail): ?array
+    {
+        $get = function (array $keys) use ($raw) {
+            foreach ($keys as $k) {
+                if (array_key_exists($k, $raw) && $raw[$k] !== null && $raw[$k] !== '') {
+                    return $raw[$k];
+                }
+            }
+
+            return null;
+        };
+
+        $name = trim((string) ($get(['name', 'nome', 'Name', 'Nome']) ?? ''));
+        if ($name === '') {
+            return null;
+        }
+
+        $data = ['name' => mb_substr($name, 0, 150)];
+
+        $sku = $get(['sku', 'SKU', 'codice', 'code']);
+        if ($sku !== null) {
+            $sku = trim((string) $sku);
+            $data['sku'] = $sku !== '' ? mb_substr($sku, 0, 64) : null;
+        }
+
+        $desc = $get(['description', 'descrizione', 'Descrizione']);
+        if ($desc !== null) {
+            $data['description'] = mb_substr(trim((string) $desc), 0, 3000) ?: null;
+        }
+
+        $brand = $get(['brand', 'marca', 'Marca']);
+        if ($brand !== null) {
+            $data['brand'] = mb_substr(trim((string) $brand), 0, 100) ?: null;
+        }
+
+        foreach ([['price', ['price', 'prezzo', 'Prezzo']], ['sale_price', ['sale_price', 'prezzo_scontato', 'prezzo scontato', 'Prezzo scontato']]] as [$field, $keys]) {
+            $v = $get($keys);
+            if ($v === null || $v === '') {
+                continue;
+            }
+            if (is_string($v)) {
+                $v = str_replace(['€', ' '], '', $v);
+                $v = str_replace(',', '.', $v);
+            }
+            if (! is_numeric($v)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([$field => ['Valore non numerico']]);
+            }
+            $data[$field] = round((float) $v, 2);
+        }
+
+        $avail = $get(['availability', 'disponibilita', 'disponibilità', 'Disponibilita']);
+        if ($avail !== null && $avail !== '') {
+            $mapped = $this->mapAvailability((string) $avail);
+            if (! in_array($mapped, $allowedAvail, true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['availability' => ['Disponibilita\' non valida']]);
+            }
+            $data['availability'] = $mapped;
+        }
+
+        $active = $get(['is_active', 'visibile', 'attivo', 'active', 'Visibile']);
+        if ($active !== null && $active !== '') {
+            $data['is_active'] = $this->mapBool($active);
+        }
+
+        return $data;
+    }
+
+    private function mapAvailability(string $v): string
+    {
+        $k = strtolower(trim(str_replace(['à', 'á'], 'a', $v)));
+        $k = str_replace([' ', '-'], '_', $k);
+
+        return match ($k) {
+            'in_stock', 'disponibile', 'available', 'si', 'yes' => 'in_stock',
+            'out_of_stock', 'esaurito', 'non_disponibile', 'unavailable' => 'out_of_stock',
+            'on_request', 'su_richiesta', 'richiesta' => 'on_request',
+            'preorder', 'preordine', 'pre_order' => 'preorder',
+            default => $k,
+        };
+    }
+
+    private function mapBool(mixed $v): bool
+    {
+        if (is_bool($v)) {
+            return $v;
+        }
+        if (is_numeric($v)) {
+            return (int) $v === 1;
+        }
+        $k = strtolower(trim((string) $v));
+
+        return in_array($k, ['1', 'true', 'si', 'sì', 'yes', 'y', 'visibile', 'attivo', 'on'], true);
     }
 }

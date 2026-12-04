@@ -32,13 +32,16 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
 
         Route::get('businesses', [A::class, 'businesses']);
         Route::post('businesses/bulk', [A::class, 'bulk']);
+        Route::post('businesses/bulk-delete', [A::class, 'bulkDeleteBusinesses']);
         Route::get('businesses/{id}', [A::class, 'business'])->whereNumber('id');
         Route::put('businesses/{id}', [A::class, 'updateBusiness'])->whereNumber('id');
+        Route::delete('businesses/{id}', [A::class, 'destroyBusiness'])->whereNumber('id');
         Route::post('businesses/{id}/media', [A::class, 'businessMediaUpload'])->whereNumber('id');
         Route::get('businesses/{id}/messages', [A::class, 'businessMessages'])->whereNumber('id');
         Route::put('businesses/{id}/messages/{messageId}', [A::class, 'updateBusinessMessage'])->whereNumber('id')->whereNumber('messageId');
         Route::get('businesses/{id}/products', [A::class, 'businessProducts'])->whereNumber('id');
         Route::post('businesses/{id}/products', [A::class, 'storeBusinessProduct'])->whereNumber('id');
+        Route::post('businesses/{id}/products/import', [A::class, 'importBusinessProducts'])->whereNumber('id');
         Route::put('businesses/{id}/products/{productId}', [A::class, 'updateBusinessProduct'])->whereNumber('id')->whereNumber('productId');
         Route::delete('businesses/{id}/products/{productId}', [A::class, 'destroyBusinessProduct'])->whereNumber('id')->whereNumber('productId');
         Route::post('businesses/{id}/{action}', [A::class, 'businessAction'])->whereIn('action', ['suspend', 'activate', 'verify', 'publish', 'reject']);
@@ -56,6 +59,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
     });
     $crud = implode('|', array_keys(\App\Http\Middleware\RequireResourcePermission::MAP));
     Route::middleware(\App\Http\Middleware\RequireResourcePermission::class)->group(function () use ($crud) {
+        Route::post('banners/{itemId}/image', [A::class, 'uploadBannerImage'])->whereNumber('itemId');
         Route::get('{resource}', [A::class, 'crudIndex'])->where('resource', $crud);
         Route::post('{resource}', [A::class, 'crudStore'])->where('resource', $crud);
         Route::get('{resource}/{itemId}', [A::class, 'crudShow'])->where('resource', $crud)->whereNumber('itemId');
@@ -70,6 +74,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'platform', 'admin2fa'])->gr
         Route::get('users/{userId}', [A::class, 'user'])->whereNumber('userId');
         Route::put('users/{userId}', [A::class, 'updateUser'])->whereNumber('userId');
         Route::delete('users/{userId}', [S::class, 'destroyUser'])->whereNumber('userId');
+        Route::delete('users/{userId}/businesses/{businessId}', [A::class, 'detachUserBusiness'])->whereNumber('userId')->whereNumber('businessId');
         Route::post('users/{userId}/avatar', [A::class, 'uploadUserAvatar'])->whereNumber('userId');
         Route::delete('users/{userId}/avatar', [A::class, 'deleteUserAvatar'])->whereNumber('userId');
     });

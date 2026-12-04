@@ -3,10 +3,12 @@
 namespace App\Services\Billing;
 
 use App\Models\Business;
+use App\Models\BusinessUser;
 use App\Models\Payment;
 use App\Models\PaymentWebhookEvent;
 use App\Models\PlanPrice;
 use App\Models\Promotion;
+use App\Models\Role;
 use App\Models\Subscription;
 use App\Notifications\BillingNotification;
 use App\Services\Audit\AuditLogger;
@@ -86,16 +88,38 @@ class BillingWebhookService
         if (! $sub) {
             $this->closeCurrent($bid);
             $sub = Subscription::create([
-                'business_id' => $bid, 'plan_id' => $price->plan_id, 'plan_price_id' => $price->id,
+                'business_id' => $bid,
+                'user_id' => $this->resolveUserId($bid, $o['metadata'] ?? []),
+                'plan_id' => $price->plan_id,
+                'plan_price_id' => $price->id,
                 'promotion_id' => ($o['metadata']['promotion_id'] ?? '') !== '' ? (int) $o['metadata']['promotion_id'] : null,
-                'status' => 'active', 'gateway' => $gateway, 'gateway_customer_id' => $o['customer'] ?? null, 'gateway_subscription_id' => $o['subscription'],
+                'status' => 'active',
+                'gateway' => $gateway,
+                'gateway_customer_id' => $o['customer'] ?? null,
+                'gateway_subscription_id' => $o['subscription'],
                 'current_period_start' => now(),
             ]);
             if ($sub->promotion_id) { Promotion::whereKey($sub->promotion_id)->increment('redemptions_count'); }
             $this->audit->log('subscription.activated', $sub, [], ['plan_price_id' => $price->id], $bid);
-            app(\App\Services\Settings\StaffNotifier::class)->notify('subscription_started', 'Nuovo abbonamento', 'Attivita\' #'.$bid.': piano '.$price->plan->code.' ('.$price->billing_interval.')', '/admin/abbonamenti');
+            app(SubscriptionNotifier::class)->onSubscriptionReady($sub->fresh(['plan', 'price', 'business', 'user']));
         }
         return true;
+    }
+
+    /** Utente da metadata webhook o titolare dell'attivita'. */
+    private function resolveUserId(int $businessId, array $metadata = []): ?int
+    {
+        $fromMeta = (int) ($metadata['user_id'] ?? 0);
+        if ($fromMeta > 0) {
+            return $fromMeta;
+        }
+        $ownerRoleId = (int) Role::where('name', 'business_owner')->value('id');
+        if (! $ownerRoleId) {
+            return null;
+        }
+        $ownerId = (int) BusinessUser::where('business_id', $businessId)->where('role_id', $ownerRoleId)->value('user_id');
+
+        return $ownerId ?: null;
     }
 
     private const STATUS = ['active' => 'active', 'trialing' => 'trialing', 'past_due' => 'past_due', 'unpaid' => 'past_due', 'canceled' => 'canceled',
@@ -113,7 +137,14 @@ class BillingWebhookService
         if (! $sub) {
             if (! $bid || ! $price) { return false; }
             $this->closeCurrent($bid);
-            $sub = new Subscription(['business_id' => $bid, 'gateway' => $gateway, 'gateway_subscription_id' => $o['id']]);
+            $sub = new Subscription([
+                'business_id' => $bid,
+                'user_id' => $this->resolveUserId($bid, $o['metadata'] ?? []),
+                'gateway' => $gateway,
+                'gateway_subscription_id' => $o['id'],
+            ]);
+        } elseif (! $sub->user_id && $bid) {
+            $sub->user_id = $this->resolveUserId($bid, $o['metadata'] ?? []);
         }
         $status = self::STATUS[$o['status'] ?? 'active'] ?? 'active';
         $item = $o['items']['data'][0] ?? [];

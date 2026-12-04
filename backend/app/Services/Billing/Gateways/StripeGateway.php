@@ -23,8 +23,10 @@ class StripeGateway implements PaymentGateway
 
     public function isConfigured(): bool
     {
-        // Impostazioni > Pagamenti: interruttore generale + chiave (da backoffice o .env)
-        return (string) config('services.stripe.secret') !== '' && app(\App\Services\Settings\SettingsService::class)->bool('payments.enabled');
+        // Impostazioni > Pagamenti: toggle Stripe + chiave (da backoffice o .env)
+        $settings = app(\App\Services\Settings\SettingsService::class);
+
+        return (string) config('services.stripe.secret') !== '' && $settings->bool('payments.stripe_enabled');
     }
 
     private function client(): \Stripe\StripeClient
@@ -66,6 +68,27 @@ class StripeGateway implements PaymentGateway
         if ($promotion?->gateway_coupon_id) { $params['discounts'] = [['coupon' => $promotion->gateway_coupon_id]]; } else { $params['allow_promotion_codes'] = true; }
         $s = $this->call(fn ($c) => $c->checkout->sessions->create($params));
         return ['session_id' => $s->id, 'url' => $s->url, 'expires_at' => $s->expires_at ? date(DATE_ATOM, $s->expires_at) : null];
+    }
+
+    public function retrieveCheckoutSession(string $sessionId): array
+    {
+        $s = $this->call(fn ($c) => $c->checkout->sessions->retrieve($sessionId));
+        $meta = [];
+        if (isset($s->metadata) && is_object($s->metadata) && method_exists($s->metadata, 'toArray')) {
+            $meta = $s->metadata->toArray();
+        } elseif (is_array($s->metadata ?? null)) {
+            $meta = $s->metadata;
+        }
+
+        return [
+            'id' => (string) $s->id,
+            'status' => $s->status ?? null,
+            'payment_status' => $s->payment_status ?? null,
+            'customer' => isset($s->customer) ? (string) $s->customer : null,
+            'subscription' => isset($s->subscription) ? (string) $s->subscription : null,
+            'metadata' => $meta,
+            'client_reference_id' => isset($s->client_reference_id) ? (string) $s->client_reference_id : null,
+        ];
     }
 
     public function changePrice(Subscription $sub, PlanPrice $price, bool $prorate): void

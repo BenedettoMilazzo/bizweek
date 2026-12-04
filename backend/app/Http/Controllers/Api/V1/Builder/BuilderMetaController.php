@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\WebsiteTemplate;
 use App\Services\Builder\BuilderSchemaService;
 use App\Services\Builder\Doc;
+use App\Services\Builder\SectionPresetLibrary;
 use App\Services\Builder\WebsiteService;
 use App\Services\Business\BusinessReadModel;
 use App\Support\ApiResponse;
 use App\Support\Tenancy\TenantContext;
+use App\Exceptions\ApiException;
 
 /** Metadati del builder: catalogo componenti, JSON Schema, template, sorgenti dati per i binding. */
 class BuilderMetaController extends Controller
@@ -22,11 +24,32 @@ class BuilderMetaController extends Controller
         'location.primary.address' => 'Indirizzo sede principale', 'location.primary.city' => 'Citta\' sede principale', 'location.primary.geo' => 'Coordinate sede principale',
     ];
 
-    public function __construct(private BuilderSchemaService $schema, private WebsiteService $sites, private TenantContext $ctx, private BusinessReadModel $readModel) {}
+    public function __construct(
+        private BuilderSchemaService $schema,
+        private WebsiteService $sites,
+        private TenantContext $ctx,
+        private BusinessReadModel $readModel,
+        private SectionPresetLibrary $presets,
+    ) {}
 
     public function components()
     {
         return ApiResponse::ok($this->schema->components());
+    }
+
+    public function sectionPresets()
+    {
+        return ApiResponse::ok($this->presets->catalog());
+    }
+
+    public function sectionPreset(string $id)
+    {
+        $built = $this->presets->build($id);
+        if (! $built) {
+            throw ApiException::notFound('Sezione');
+        }
+
+        return ApiResponse::ok(Doc::objectify($built));
     }
 
     public function schema()

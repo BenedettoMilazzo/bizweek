@@ -1,4 +1,4 @@
-﻿import { Component, OnDestroy } from '@angular/core';
+import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
@@ -133,7 +133,7 @@ const DEFAULT_NAV: NavLink[] = [
       box-shadow: none;
       margin: 0;
       border-bottom: 1px solid rgba(255,255,255,.08);
-      padding: 2rem 0 1.85rem;
+      padding: 1.55rem 0 1.4rem;
     }
     .site-footer {
       margin-top: 0;
@@ -145,8 +145,8 @@ const DEFAULT_NAV: NavLink[] = [
       position: relative;
       overflow: hidden;
       border-top: 0;
-      padding-top: 3.25rem !important;
-      padding-bottom: 1.75rem !important;
+      padding-top: 2.25rem !important;
+      padding-bottom: 1.4rem !important;
     }
     .site-footer::before {
       content: '';
@@ -282,11 +282,11 @@ const DEFAULT_NAV: NavLink[] = [
         </div>
         <ng-container *ngIf="auth.user$ | async as u; else guest">
           <a *ngIf="auth.isAdmin" routerLink="/admin" class="btn btn-outline-secondary btn-sm">Backoffice</a>
-          <a routerLink="/area" class="btn btn-primary btn-sm"><lucide-icon name="layout-dashboard" [size]="16"></lucide-icon> Area attività</a>
+          <a *ngIf="!auth.isAdmin" [routerLink]="auth.isCustomer ? '/admin/cliente' : '/admin'" class="btn btn-primary btn-sm"><lucide-icon name="layout-dashboard" [size]="16"></lucide-icon> Pannello</a>
         </ng-container>
         <ng-template #guest>
           <a routerLink="/accedi" class="btn btn-outline-secondary btn-sm d-none d-sm-inline-flex" *ngIf="showLogin">{{ loginLabel }}</a>
-          <a routerLink="/registrati" class="btn btn-accent btn-sm" *ngIf="showAddBusiness && registrationOpen && !blocked">{{ addBusinessLabel }}</a>
+          <a routerLink="/registrati" class="btn btn-accent btn-sm" *ngIf="showAddBusiness && registrationOpen && !blocked"><lucide-icon name="plus" [size]="14"></lucide-icon> {{ addBusinessLabel }}</a>
         </ng-template>
       </nav>
     </div>
@@ -479,7 +479,7 @@ export class PublicShellComponent implements OnDestroy {
         { title: "Per le attivita'", items: [
           { type: 'link', label: 'Iscriviti gratis', url: '/registrati', icon: '', external: false },
           { type: 'link', label: 'Piani e prezzi', url: '/prezzi', icon: '', external: false },
-          { type: 'link', label: 'Area riservata', url: '/area', icon: '', external: false },
+          { type: 'link', label: 'Pannello', url: '/admin', icon: '', external: false },
         ]},
         { title: 'Info', items: [
           { type: 'link', label: 'Chi siamo', url: '/chi-siamo', icon: '', external: false },

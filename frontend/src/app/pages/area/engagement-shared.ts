@@ -1,4 +1,4 @@
-/** Etichette e utility condivise tra area attivita\\' (user) e area cliente (customer). */
+/** Etichette e utility condivise tra area attivita\' (user) e area cliente (customer). */
 export const ORDER_STATUS: Partial<Record<string, { label: string; tone: string }>> = {
   pending: { label: 'In attesa', tone: 'warning' },
   confirmed: { label: 'Confermato', tone: 'primary' },
@@ -7,7 +7,7 @@ export const ORDER_STATUS: Partial<Record<string, { label: string; tone: string 
   cancelled: { label: 'Annullato', tone: 'secondary' },
   rejected: { label: 'Rifiutato', tone: 'danger' },
 };
-/** Transizioni consentite all'attivita\\' (allineate a OrderService::TRANSITIONS). */
+/** Transizioni consentite all'attivita\' (allineate a OrderService::TRANSITIONS). */
 export const ORDER_NEXT: Partial<Record<string, { status: string; label: string; cls: string }[]>> = {
   pending: [{ status: 'confirmed', label: 'Conferma', cls: 'btn-primary' }, { status: 'rejected', label: 'Rifiuta', cls: 'btn-outline-danger' }],
   confirmed: [{ status: 'ready', label: 'Segna pronto', cls: 'btn-info' }, { status: 'completed', label: 'Completa', cls: 'btn-success' }, { status: 'cancelled', label: 'Annulla', cls: 'btn-outline-danger' }],

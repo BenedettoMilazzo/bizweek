@@ -61,7 +61,31 @@ class DomainService
         if (str_ends_with($host, '.'.$base) || $host === $base || in_array($host, $portal, true) || str_ends_with($host, '.insegna.it')) {
             throw new ApiException('VALIDATION_ERROR', 'Questo dominio non puo\' essere collegato', 422, ['fields' => ['hostname' => ['Dominio riservato']]]);
         }
-        if (WebsiteDomain::where('active_hostname', $host)->exists()) {
+        $existing = WebsiteDomain::where('active_hostname', $host)->first();
+        if ($existing) {
+            $sameSite = (int) $existing->website_id === (int) $site->id;
+            $ownerBusinessId = (int) ($existing->website()->withoutGlobalScopes()->value('business_id') ?? 0);
+            $sameBusiness = $ownerBusinessId > 0 && $ownerBusinessId === (int) $b->id;
+            // Stesso sito, oppure altro sito dello stesso business con dominio non ancora attivo:
+            // riusa / sposta invece di DOMAIN_TAKEN (tipico dopo ricreazione sito).
+            if ($sameSite || ($sameBusiness && in_array($existing->status, ['pending', 'failed'], true))) {
+                $fromWebsiteId = (int) $existing->website_id;
+                $existing->fill([
+                    'website_id' => $site->id,
+                    'redirect_www' => $data['redirect_www'] ?? $existing->redirect_www,
+                    'failure_reason' => $existing->status === 'active' ? $existing->failure_reason : null,
+                ]);
+                if (in_array($existing->status, ['pending', 'failed'], true)) {
+                    $existing->verification_token = $existing->verification_token ?: Str::random(40);
+                    $existing->status = 'pending';
+                    $existing->check_attempts = 0;
+                    $existing->last_checked_at = null;
+                    $existing->is_primary = $existing->is_primary || ! WebsiteDomain::where('website_id', $site->id)->where('id', '!=', $existing->id)->exists();
+                }
+                $existing->save();
+                $this->audit->log($sameSite ? 'domain.reused' : 'domain.moved', $existing, [], ['hostname' => $host, 'from_website_id' => $fromWebsiteId], $b->id);
+                return $existing->fresh();
+            }
             throw ApiException::conflict('DOMAIN_TAKEN', 'Dominio gia\' collegato a un altro sito');
         }
         $d = WebsiteDomain::create([

@@ -38,6 +38,8 @@ class BusinessesController extends Controller
             'contacts.phone' => 'nullable|string|max:30',
             'contacts.email' => 'nullable|email|max:191',
             'contacts.website' => 'nullable|url:http,https|max:191',
+            'online_sales' => 'sometimes|boolean',
+            'catalog_kind' => 'nullable|in:products,services',
         ]);
         if (app(\App\Services\Settings\SettingsService::class)->bool('auth.email_verification_required') && ! $request->user()->hasVerifiedEmail()) {
             throw new \App\Exceptions\ApiException('EMAIL_NOT_VERIFIED', 'Verifica il tuo indirizzo email prima di creare un\'attivita\'', 403);

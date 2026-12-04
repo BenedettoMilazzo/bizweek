@@ -4,21 +4,31 @@ namespace App\Services\Billing;
 
 use App\Exceptions\ApiException;
 use App\Models\Business;
+use App\Models\BusinessUser;
 use App\Models\Feature;
 use App\Models\PlanPrice;
 use App\Models\Promotion;
+use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\SubscriptionPlan;
 use App\Services\Audit\AuditLogger;
 use App\Services\Billing\Gateways\PaymentGateway;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Piani e abbonamenti. Prezzi, funzionalita' e limiti vengono SEMPRE dal database
  * (subscription_plans, plan_prices, plan_features) e sono modificabili dal backoffice.
+ *
+ * Flusso checkout allineato a elenco_menu: catalogo → metodo pagamento → redirect/istruzioni → conferma.
  */
 class SubscriptionService
 {
-    public function __construct(private PaymentGateway $gateway, private EntitlementService $entitlements, private AuditLogger $audit) {}
+    public function __construct(
+        private PaymentGateway $gateway,
+        private EntitlementService $entitlements,
+        private AuditLogger $audit,
+        private SubscriptionPaymentCatalog $payments,
+    ) {}
 
     public function plans(): array
     {
@@ -39,13 +49,20 @@ class SubscriptionService
             })->all();
     }
 
+    public function paymentMethods(): array
+    {
+        return $this->payments->availableMethods();
+    }
+
     public function price(string $planCode, string $interval): PlanPrice
     {
         $plan = SubscriptionPlan::where('code', $planCode)->where('is_active', 1)->first();
         if (! $plan) {
             throw new ApiException('VALIDATION_ERROR', 'Piano non disponibile', 422, ['fields' => ['plan_code' => ['Piano non disponibile']]]);
         }
-        $price = PlanPrice::where('plan_id', $plan->id)->where('billing_interval', $interval)->where('is_active', 1)->where('gateway', $this->gateway->name())->first();
+        $q = PlanPrice::where('plan_id', $plan->id)->where('billing_interval', $interval)->where('is_active', 1);
+        $price = (clone $q)->where('gateway', $this->gateway->name())->first()
+            ?? $q->orderByRaw("CASE WHEN gateway = 'stripe' THEN 0 ELSE 1 END")->first();
         if (! $price) {
             throw new ApiException('VALIDATION_ERROR', 'Nessun prezzo attivo per questo piano e periodicita\'', 422, ['fields' => ['interval' => ['Non disponibile']]]);
         }
@@ -69,24 +86,269 @@ class SubscriptionService
         return Subscription::withoutGlobalScopes()->where('business_id', $b->id)->whereNotNull('trial_ends_at')->exists();
     }
 
+    /**
+     * Avvia sottoscrizione (stile elenco_menu).
+     * @return array{mode:string, status:string, url?:string, session_id?:string, checkout_url?:string, payment_instructions?:array, plan_code:string, interval:string, trial_days?:int, subscription?:array}
+     */
     public function checkout(Business $b, array $data): array
     {
-        if (strtoupper($data['plan_code']) === 'FREE') {
-            throw new ApiException('VALIDATION_ERROR', 'Il piano Free non richiede pagamento', 422);
+        $code = strtoupper((string) $data['plan_code']);
+        if ($code === 'FREE') {
+            throw new ApiException('VALIDATION_ERROR', 'Il piano Free non richiede pagamento', 422, ['fields' => ['plan_code' => ['Scegli un piano a pagamento']]]);
         }
-        $price = $this->price(strtoupper($data['plan_code']), $data['interval']);
+
+        $interval = (string) $data['interval'];
+        $price = $this->price($code, $interval);
+        $price->loadMissing('plan');
         $current = $this->entitlements->currentSubscription($b);
+
         if ($current && $current->gateway === $this->gateway->name() && $current->gateway_subscription_id && in_array($current->status, ['active', 'trialing', 'past_due'], true)) {
             throw ApiException::conflict('SUBSCRIPTION_EXISTS', 'Hai gia\' un abbonamento attivo: usa il cambio piano');
         }
+
+        // Piano a costo zero: attiva subito in locale (come free in elenco_menu).
+        if ((int) $price->amount_cents <= 0) {
+            $sub = $this->activateLocal($b, $price, 'manual', 'active');
+            return [
+                'mode' => 'free',
+                'status' => 'active',
+                'plan_code' => $price->plan->code,
+                'interval' => $price->billing_interval,
+                'subscription' => $this->entitlements->summary($b),
+                'url' => null,
+            ];
+        }
+
+        $methodId = strtolower(trim((string) ($data['payment_method'] ?? '')));
+        if ($methodId === '') {
+            throw new ApiException('VALIDATION_ERROR', 'Seleziona un metodo di pagamento', 422, ['fields' => ['payment_method' => ['Seleziona un metodo di pagamento.']]]);
+        }
+
+        $method = $this->payments->find($methodId);
+        if (! $method) {
+            throw new ApiException('VALIDATION_ERROR', 'Metodo di pagamento non disponibile', 422, ['fields' => ['payment_method' => ['Metodo non disponibile. Abilitalo in Impostazioni → Pagamenti.']]]);
+        }
+        if (empty($method['configured'])) {
+            throw new ApiException('VALIDATION_ERROR', 'Metodo di pagamento non configurato', 422, ['fields' => ['payment_method' => ['Il metodo «'.$method['label'].'» e\' abilitato ma non configurato correttamente.']]]);
+        }
+
+        $front = rtrim((string) config('app.frontend_url'), '/');
+        $success = $data['success_url'] ?? ($front.'/admin/abbonamento?checkout=success');
+        $cancel = $data['cancel_url'] ?? ($front.'/admin/abbonamento?checkout=cancel');
+
+        if (($method['mode'] ?? '') === 'offline') {
+            return $this->checkoutOffline($b, $price, $methodId, $success);
+        }
+
+        return $this->checkoutRedirect($b, $price, $methodId, $data, $success, $cancel);
+    }
+
+    private function checkoutOffline(Business $b, PlanPrice $price, string $methodId, string $successUrl): array
+    {
+        $sub = DB::transaction(function () use ($b, $price, $methodId) {
+            Subscription::withoutGlobalScopes()
+                ->where('business_id', $b->id)
+                ->where('status', 'incomplete')
+                ->update(['status' => 'canceled', 'ended_at' => now(), 'canceled_at' => now()]);
+
+            return Subscription::create([
+                'business_id' => $b->id,
+                'user_id' => $this->resolveUserId($b),
+                'plan_id' => $price->plan_id,
+                'plan_price_id' => $price->id,
+                'status' => 'incomplete',
+                'gateway' => $methodId,
+                'current_period_start' => now(),
+                'current_period_end' => null,
+                'cancel_at_period_end' => false,
+            ]);
+        });
+
+        $this->entitlements->forget($b->id);
+        $this->audit->log('subscription.checkout_offline', $sub, [], [
+            'plan' => $price->plan->code,
+            'interval' => $price->billing_interval,
+            'method' => $methodId,
+        ], $b->id);
+
+        app(SubscriptionNotifier::class)->onSubscriptionReady($sub->fresh(['plan', 'price', 'business', 'user']));
+
+        $instructions = $this->payments->offlineInstructions($methodId, $price, (string) $b->name);
+
+        return [
+            'mode' => 'offline',
+            'status' => 'incomplete',
+            'plan_code' => $price->plan->code,
+            'interval' => $price->billing_interval,
+            'payment_instructions' => $instructions,
+            'checkout_url' => null,
+            'url' => null,
+            'subscription' => $this->entitlements->summary($b),
+        ];
+    }
+
+    private function checkoutRedirect(Business $b, PlanPrice $price, string $methodId, array $data, string $successUrl, string $cancelUrl): array
+    {
+        if ($methodId === 'paypal' || $methodId === 'nexi') {
+            throw new ApiException(
+                'PAYMENTS_NOT_CONFIGURED',
+                'Il gateway «'.$methodId.'» sara\' disponibile a breve. Usa Carta (Stripe), bonifico o contante.',
+                503
+            );
+        }
+
+        if ($methodId !== 'stripe' || $this->gateway->name() !== 'stripe') {
+            throw new ApiException('VALIDATION_ERROR', 'Metodo di pagamento non supportato', 422, ['fields' => ['payment_method' => ['Metodo non supportato']]]);
+        }
+
         $promo = $this->promotion($data['promotion_code'] ?? null, $price->plan);
         $trial = $this->hadTrial($b) ? 0 : (int) $price->plan->trial_days;
-        if ($promo && $promo->discount_type === 'trial_days') { $trial = max($trial, (int) $promo->discount_value); }
-        $front = rtrim(config('app.frontend_url'), '/');
-        $customer = Subscription::withoutGlobalScopes()->where('business_id', $b->id)->where('gateway', $this->gateway->name())->whereNotNull('gateway_customer_id')->latest('id')->value('gateway_customer_id');
-        $session = $this->gateway->createCheckout($b, $price, $promo, $trial, $data['success_url'] ?? $front.'/area/abbonamento?esito=ok', $data['cancel_url'] ?? $front.'/area/abbonamento?esito=annullato', $customer);
-        $this->audit->log('subscription.checkout_started', $b, [], ['plan' => $price->plan->code, 'interval' => $price->billing_interval], $b->id);
-        return $session + ['plan_code' => $price->plan->code, 'interval' => $price->billing_interval, 'trial_days' => $trial];
+        if ($promo && $promo->discount_type === 'trial_days') {
+            $trial = max($trial, (int) $promo->discount_value);
+        }
+        $customer = Subscription::withoutGlobalScopes()
+            ->where('business_id', $b->id)
+            ->where('gateway', $this->gateway->name())
+            ->whereNotNull('gateway_customer_id')
+            ->latest('id')
+            ->value('gateway_customer_id');
+
+        $session = $this->gateway->createCheckout($b, $price, $promo, $trial, $successUrl, $cancelUrl, $customer);
+        $this->audit->log('subscription.checkout_started', $b, [], [
+            'plan' => $price->plan->code,
+            'interval' => $price->billing_interval,
+            'method' => $methodId,
+        ], $b->id);
+
+        return [
+            'mode' => 'redirect',
+            'status' => 'incomplete',
+            'plan_code' => $price->plan->code,
+            'interval' => $price->billing_interval,
+            'trial_days' => $trial,
+            'session_id' => $session['session_id'] ?? null,
+            'url' => $session['url'] ?? null,
+            'checkout_url' => $session['url'] ?? null,
+            'expires_at' => $session['expires_at'] ?? null,
+        ];
+    }
+
+    /**
+     * Conferma post-redirect Stripe (session_id=cs_...).
+     * Attiva l'abbonamento subito se il pagamento e' completato (oltre al webhook).
+     */
+    public function confirmCheckout(Business $b, string $sessionId): array
+    {
+        $sessionId = trim($sessionId);
+        if ($sessionId === '') {
+            throw new ApiException('VALIDATION_ERROR', 'Sessione di pagamento mancante', 422, ['fields' => ['session_id' => ['Obbligatorio']]]);
+        }
+
+        if (! str_starts_with($sessionId, 'cs_')) {
+            throw new ApiException('VALIDATION_ERROR', 'Sessione di pagamento non riconosciuta', 422, ['fields' => ['session_id' => ['Formato non valido']]]);
+        }
+
+        $session = $this->gateway->retrieveCheckoutSession($sessionId);
+        $bid = (int) ($session['metadata']['business_id'] ?? $session['client_reference_id'] ?? 0);
+        if ($bid !== (int) $b->id) {
+            throw new ApiException('FORBIDDEN', 'Sessione non appartenente a questa attivita\'', 403);
+        }
+
+        $paid = ($session['payment_status'] ?? null) === 'paid'
+            || in_array($session['status'] ?? null, ['complete', 'completed'], true);
+        if (! $paid) {
+            throw new ApiException('VALIDATION_ERROR', 'Pagamento non completato', 422, ['fields' => ['session_id' => ['Pagamento non completato.']]]);
+        }
+
+        $price = PlanPrice::find((int) ($session['metadata']['plan_price_id'] ?? 0));
+        $remoteSub = $session['subscription'] ?? null;
+        if (! $price || ! $remoteSub) {
+            throw new ApiException('VALIDATION_ERROR', 'Dati sessione incompleti', 422, ['fields' => ['session_id' => ['Sessione senza piano o abbonamento Stripe']]]);
+        }
+
+        $existing = Subscription::withoutGlobalScopes()
+            ->where('business_id', $b->id)
+            ->where('gateway', $this->gateway->name())
+            ->where('gateway_subscription_id', $remoteSub)
+            ->first();
+
+        if (! $existing) {
+            DB::transaction(function () use ($b, $price, $session, $remoteSub) {
+                Subscription::withoutGlobalScopes()
+                    ->where('business_id', $b->id)
+                    ->whereIn('status', ['incomplete', 'trialing', 'active', 'past_due'])
+                    ->update(['status' => 'canceled', 'ended_at' => now(), 'canceled_at' => now()]);
+
+                $sub = Subscription::create([
+                    'business_id' => $b->id,
+                    'user_id' => $this->resolveUserId($b),
+                    'plan_id' => $price->plan_id,
+                    'plan_price_id' => $price->id,
+                    'promotion_id' => ($session['metadata']['promotion_id'] ?? '') !== '' ? (int) $session['metadata']['promotion_id'] : null,
+                    'status' => 'active',
+                    'gateway' => $this->gateway->name(),
+                    'gateway_customer_id' => $session['customer'] ?? null,
+                    'gateway_subscription_id' => $remoteSub,
+                    'current_period_start' => now(),
+                ]);
+                if ($sub->promotion_id) {
+                    Promotion::whereKey($sub->promotion_id)->increment('redemptions_count');
+                }
+                $this->audit->log('subscription.activated', $sub, [], ['plan_price_id' => $price->id, 'via' => 'confirm'], $b->id);
+                app(SubscriptionNotifier::class)->onSubscriptionReady($sub->fresh(['plan', 'price', 'business', 'user']));
+            });
+        }
+
+        $this->entitlements->forget($b->id);
+
+        return [
+            'status' => 'active',
+            'subscription' => $this->entitlements->summary($b),
+        ];
+    }
+
+    private function activateLocal(Business $b, PlanPrice $price, string $gateway, string $status): Subscription
+    {
+        return DB::transaction(function () use ($b, $price, $gateway, $status) {
+            Subscription::withoutGlobalScopes()
+                ->where('business_id', $b->id)
+                ->whereIn('status', ['incomplete', 'trialing', 'active', 'past_due'])
+                ->update(['status' => 'canceled', 'ended_at' => now(), 'canceled_at' => now()]);
+
+            $end = $price->billing_interval === 'year' ? now()->addYear() : now()->addMonth();
+            $sub = Subscription::create([
+                'business_id' => $b->id,
+                'user_id' => $this->resolveUserId($b),
+                'plan_id' => $price->plan_id,
+                'plan_price_id' => $price->id,
+                'status' => $status,
+                'gateway' => $gateway,
+                'current_period_start' => now(),
+                'current_period_end' => $end,
+                'cancel_at_period_end' => false,
+            ]);
+            $this->entitlements->forget($b->id);
+            $this->audit->log('subscription.activated', $sub, [], ['plan' => $price->plan->code, 'via' => 'local'], $b->id);
+            app(SubscriptionNotifier::class)->onSubscriptionReady($sub->fresh(['plan', 'price', 'business', 'user']));
+
+            return $sub;
+        });
+    }
+
+    /** Utente associato all'abbonamento: autenticato se membro, altrimenti titolare. */
+    private function resolveUserId(Business $b): ?int
+    {
+        $authId = auth()->id();
+        if ($authId && BusinessUser::where('business_id', $b->id)->where('user_id', $authId)->exists()) {
+            return (int) $authId;
+        }
+        $ownerRoleId = (int) Role::where('name', 'business_owner')->value('id');
+        if (! $ownerRoleId) {
+            return $authId ? (int) $authId : null;
+        }
+        $ownerId = (int) BusinessUser::where('business_id', $b->id)->where('role_id', $ownerRoleId)->value('user_id');
+
+        return $ownerId ?: ($authId ? (int) $authId : null);
     }
 
     private function isLocal(Subscription $s): bool
@@ -184,7 +446,7 @@ class SubscriptionService
         if (! $s) {
             throw ApiException::conflict('NO_BILLING_ACCOUNT', 'Nessun profilo di pagamento: attiva prima un piano');
         }
-        return $this->gateway->billingPortalUrl($s, $returnUrl ?: rtrim(config('app.frontend_url'), '/').'/area/abbonamento');
+        return $this->gateway->billingPortalUrl($s, $returnUrl ?: rtrim(config('app.frontend_url'), '/').'/admin/abbonamento');
     }
 
     /** Manutenzione periodica (scheduler): scadenze di prova, tolleranza e disdette. Ritorna i conteggi. */

@@ -10,7 +10,7 @@ class SearchService
 {
     public function __construct(private SearchRepository $repo, private StatsService $stats) {}
 
-    public function search(array $filters, ?int $userId = null, ?string $sessionHash = null, bool $log = true)
+    public function search(array $filters, ?int $userId = null, ?string $sessionHash = null, bool $log = true, array $location = [])
     {
         $page = $this->repo->search($filters, (int) ($filters['per_page'] ?? 20));
         $items = collect($page->items());
@@ -33,6 +33,8 @@ class SearchService
             'lng' => (float) $b->longitude,
             'rating_avg' => (float) $b->rating_avg,
             'reviews_count' => (int) $b->reviews_count,
+            'google_rating' => isset($b->google_rating) && $b->google_rating !== null ? (float) $b->google_rating : null,
+            'google_reviews_count' => isset($b->google_reviews_count) && $b->google_reviews_count !== null ? (int) $b->google_reviews_count : null,
             'is_verified' => (bool) $b->is_verified,
             'is_promoted' => (int) $b->boost > 0,
             'distance_km' => isset($b->distance_km) ? (float) $b->distance_km : null,
@@ -49,6 +51,8 @@ class SearchService
                 'sort' => $filters['sort'] ?? null,
                 'results_count' => $page->total(),
                 'session_hash' => $sessionHash,
+                'visitor_country' => $location['country'] ?? null, 'visitor_city' => $location['city'] ?? null, 'visitor_region' => $location['region'] ?? null,
+                'visitor_latitude' => $location['latitude'] ?? null, 'visitor_longitude' => $location['longitude'] ?? null,
                 'latitude' => $filters['lat'] ?? null,
                 'longitude' => $filters['lng'] ?? null,
             ]);

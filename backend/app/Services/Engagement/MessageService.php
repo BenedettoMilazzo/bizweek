@@ -78,7 +78,7 @@ class MessageService
         });
         if ($m->user_id) {
             $title = $senderType === 'platform' ? 'Nuova risposta dalla piattaforma' : 'Nuova risposta da '.$b->name;
-            $this->notify->user(User::find($m->user_id), 'message_reply', $title, ['path' => '/area/cliente/messaggi', 'message_id' => $m->id]);
+            $this->notify->user(User::find($m->user_id), 'message_reply', $title, ['path' => '/admin/cliente/messaggi', 'message_id' => $m->id]);
         }
         return $this->thread($m->fresh());
     }
@@ -125,7 +125,7 @@ class MessageService
         });
         $b = Business::find($m->business_id);
         if ($b) {
-            $this->notify->businessMembers($b, 'business.messages.manage', 'message_received', 'Nuova risposta da '.$u->full_name, ['path' => '/area/messaggi', 'message_id' => $m->id]);
+            $this->notify->businessMembers($b, 'business.messages.manage', 'message_received', 'Nuova risposta da '.$u->full_name, ['path' => '/admin/messaggi', 'message_id' => $m->id]);
         }
         return $this->thread($m->fresh());
     }

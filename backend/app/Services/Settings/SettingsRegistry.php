@@ -87,7 +87,7 @@ final class SettingsRegistry
                             'items' => [
                                 ['type' => 'link', 'label' => 'Iscriviti gratis', 'url' => '/registrati', 'icon' => ''],
                                 ['type' => 'link', 'label' => 'Piani e prezzi', 'url' => '/prezzi', 'icon' => ''],
-                                ['type' => 'link', 'label' => 'Area riservata', 'url' => '/area', 'icon' => ''],
+                                ['type' => 'link', 'label' => 'Area riservata', 'url' => '/admin', 'icon' => ''],
                             ],
                         ],
                         [
@@ -123,7 +123,7 @@ final class SettingsRegistry
             ]],
             'seo' => ['label' => 'SEO', 'icon' => 'search', 'help' => 'Meta tag, Open Graph, Twitter Card e JSON-LD del portale pubblico.', 'fields' => [
                 'seo.default_title_suffix' => ['type' => 'string', 'label' => 'Suffisso title sito pubblico', 'rules' => 'nullable|string|max:60', 'default' => ' | BizWeek', 'public' => true],
-                'seo.admin_title_suffix' => ['type' => 'string', 'label' => 'Suffisso title pannello', 'rules' => 'nullable|string|max:60', 'default' => ' | BizWeek Admin', 'public' => true],
+                'seo.admin_title_suffix' => ['type' => 'string', 'label' => 'Suffisso title pannello', 'rules' => 'nullable|string|max:60', 'default' => ' | Bizweek', 'public' => true],
                 'seo.home_title' => ['type' => 'string', 'label' => 'Titolo della home', 'rules' => 'nullable|string|max:120', 'default' => 'BizWeek - Scopri le migliori attivita\' vicino a te', 'public' => true],
                 'seo.default_description' => ['type' => 'text', 'label' => 'Meta description predefinita', 'rules' => 'nullable|string|max:300', 'default' => 'Trova attivita\' locali in tutta Italia: orari, contatti, recensioni e siti web.', 'public' => true],
                 'seo.keywords' => ['type' => 'list', 'label' => 'Parole chiave (una per riga)', 'rules' => 'nullable|array|max:40', 'item_rules' => 'string|max:60', 'default' => [], 'public' => true, 'help' => 'Meta keywords del portale. Molti motori le ignorano; utili per coerenza editoriale.'],
@@ -196,6 +196,7 @@ final class SettingsRegistry
                 'notify.report_created' => ['type' => 'bool', 'label' => 'Nuova segnalazione', 'rules' => 'boolean', 'default' => true],
                 'notify.subscription_started' => ['type' => 'bool', 'label' => 'Nuovo abbonamento', 'rules' => 'boolean', 'default' => true],
                 'notify.payment_failed' => ['type' => 'bool', 'label' => 'Pagamento non riuscito', 'rules' => 'boolean', 'default' => true],
+                'notify.user_registered' => ['type' => 'bool', 'label' => 'Nuova registrazione utente/cliente', 'rules' => 'boolean', 'default' => true],
             ]],
             'telegram' => ['label' => 'Telegram', 'icon' => 'send', 'test' => 'telegram', 'fields' => [
                 'telegram.bot_token' => ['type' => 'secret', 'label' => 'Token del bot (@BotFather)', 'rules' => ['nullable', 'regex:/^\d{5,15}:[A-Za-z0-9_\-]{30,50}$/'], 'default' => null],
@@ -236,15 +237,17 @@ final class SettingsRegistry
                 'openai.max_tokens' => ['type' => 'int', 'label' => 'Lunghezza massima risposta (token)', 'rules' => 'required|integer|between:50,2000', 'default' => 400],
             ]],
             'payments' => ['label' => 'Pagamenti', 'icon' => 'credit-card', 'help' => 'Gateway piattaforma per abbonamenti BizWeek. Chiavi Stripe vuote: resta il file .env. Con pagamenti disattivi il checkout risponde 503.', 'test' => 'stripe', 'fields' => [
-                'payments.enabled' => ['type' => 'bool', 'label' => 'Pagamenti online attivi', 'rules' => 'boolean', 'default' => true],
+                'payments.enabled' => ['type' => 'bool', 'label' => 'Pagamenti online attivi', 'rules' => 'boolean', 'default' => true, 'help' => 'Interruttore generale. Lo spegnimento non nasconde i metodi: usa i toggle di Stripe/PayPal/Nexi sulla card.'],
                 'payments.default_gateway' => ['type' => 'select', 'label' => 'Gateway predefinito', 'options' => ['stripe' => 'Stripe', 'paypal' => 'PayPal', 'nexi' => 'Nexi', 'bank' => 'Bonifico manuale', 'cash' => 'Contante'], 'rules' => 'required|in:stripe,paypal,nexi,bank,cash', 'default' => 'stripe'],
                 'payments.currency' => ['type' => 'select', 'label' => 'Valuta', 'options' => ['EUR' => 'EUR — Euro', 'USD' => 'USD — Dollaro', 'CHF' => 'CHF — Franco svizzero'], 'rules' => 'required|in:EUR,USD,CHF', 'default' => 'EUR', 'public' => true],
                 'payments.statement_descriptor' => ['type' => 'string', 'label' => 'Descrizione estratto conto', 'rules' => ['nullable', 'regex:/^[A-Za-z0-9 \.\-&]{0,22}$/'], 'default' => 'BIZWEEK', 'help' => 'Max 22 caratteri, compare sull\'estratto della carta (Stripe).'],
+                'payments.stripe_enabled' => ['type' => 'bool', 'label' => 'Stripe attivo', 'rules' => 'boolean', 'default' => true, 'help' => 'Mostra Carta (Stripe) tra i metodi di pagamento abbonamento.'],
                 'stripe.mode' => ['type' => 'select', 'label' => 'Ambiente Stripe', 'options' => ['test' => 'Test', 'live' => 'Produzione'], 'rules' => 'required|in:test,live', 'default' => 'test'],
-                'stripe.publishable_key' => ['type' => 'string', 'label' => 'Chiave pubblicabile (pk_...)', 'rules' => ['nullable', 'regex:/^pk_(test|live)_[A-Za-z0-9]{10,}$/'], 'default' => null],
-                'stripe.secret_key' => ['type' => 'secret', 'label' => 'Chiave segreta (sk_... / rk_...)', 'rules' => ['nullable', 'regex:/^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/'], 'default' => null],
-                'stripe.webhook_secret' => ['type' => 'secret', 'label' => 'Segreto del webhook (whsec_...)', 'rules' => ['nullable', 'regex:/^whsec_[A-Za-z0-9]{10,}$/'], 'default' => null],
-                'stripe.tax_rate_id' => ['type' => 'string', 'label' => 'ID aliquota IVA Stripe (txr_...)', 'rules' => ['nullable', 'regex:/^txr_[A-Za-z0-9]{6,}$/'], 'default' => null],
+                // Solo prefisso ufficiale: il corpo può variare (Dashboard / Restricted key).
+                'stripe.publishable_key' => ['type' => 'string', 'label' => 'Chiave pubblicabile (pk_...)', 'rules' => ['nullable', 'string', 'min:16', 'max:512', 'regex:/^pk_(test|live)_.{8,}$/'], 'default' => null, 'help' => 'Incolla la Publishable key da Dashboard Stripe (pk_test_… o pk_live_…). Senza virgolette.'],
+                'stripe.secret_key' => ['type' => 'secret', 'label' => 'Chiave segreta (sk_... / rk_...)', 'rules' => ['nullable', 'string', 'min:16', 'max:512', 'regex:/^(sk|rk)_(test|live)_.{8,}$/'], 'default' => null, 'help' => 'Secret key (sk_…) o Restricted key (rk_…). Lascia vuoto per non modificarla. Senza virgolette.'],
+                'stripe.webhook_secret' => ['type' => 'secret', 'label' => 'Segreto del webhook (whsec_...)', 'rules' => ['nullable', 'string', 'min:16', 'max:512', 'regex:/^whsec_.{8,}$/'], 'default' => null],
+                'stripe.tax_rate_id' => ['type' => 'string', 'label' => 'ID aliquota IVA Stripe (txr_...)', 'rules' => ['nullable', 'string', 'max:64', 'regex:/^txr_.{6,}$/'], 'default' => null],
                 'payments.paypal_enabled' => ['type' => 'bool', 'label' => 'PayPal attivo', 'rules' => 'boolean', 'default' => false],
                 'paypal.mode' => ['type' => 'select', 'label' => 'Ambiente PayPal', 'options' => ['sandbox' => 'Sandbox', 'live' => 'Produzione'], 'rules' => 'required|in:sandbox,live', 'default' => 'sandbox'],
                 'paypal.client_id' => ['type' => 'string', 'label' => 'PayPal Client ID', 'rules' => 'nullable|string|max:200', 'default' => null],

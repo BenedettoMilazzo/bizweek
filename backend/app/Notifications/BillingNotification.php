@@ -20,7 +20,7 @@ class BillingNotification extends Notification
     public function toMail($notifiable): MailMessage
     {
         return (new MailMessage)->subject($this->title)->line($this->title)
-            ->action('Gestisci abbonamento', rtrim(config('app.frontend_url'), '/').'/area/abbonamento');
+            ->action('Gestisci abbonamento', rtrim(config('app.frontend_url'), '/').'/admin/abbonamento');
     }
 
     public function toArray($notifiable): array

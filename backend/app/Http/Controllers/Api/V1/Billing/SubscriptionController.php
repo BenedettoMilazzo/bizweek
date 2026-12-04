@@ -33,7 +33,8 @@ class SubscriptionController extends Controller
     {
         $b = $this->ctx->business();
         return ApiResponse::ok($this->entitlements->summary($b) + [
-            'payments_enabled' => $this->gateway->isConfigured(),
+            'payments_enabled' => $this->gateway->isConfigured() || count($this->subs->paymentMethods()) > 0,
+            'payment_methods' => $this->subs->paymentMethods(),
             'trial_available' => ! $this->subs->hadTrial($b),
         ]);
     }
@@ -46,14 +47,24 @@ class SubscriptionController extends Controller
     public function checkout(Request $r)
     {
         $data = $r->validate([
-            'plan_code' => 'required|string|max:32', 'interval' => 'required|in:month,year', 'promotion_code' => 'nullable|string|max:40',
-            'success_url' => 'nullable|url|max:500', 'cancel_url' => 'nullable|url|max:500',
+            'plan_code' => 'required|string|max:32',
+            'interval' => 'required|in:month,year',
+            'payment_method' => 'nullable|string|in:stripe,paypal,nexi,bank,cash',
+            'promotion_code' => 'nullable|string|max:40',
+            'success_url' => 'nullable|url|max:500',
+            'cancel_url' => 'nullable|url|max:500',
         ]);
         foreach (['success_url', 'cancel_url'] as $k) {
             // solo URL del frontend (evita open redirect)
             if (! empty($data[$k]) && ! str_starts_with($data[$k], rtrim(config('app.frontend_url'), '/'))) { unset($data[$k]); }
         }
         return ApiResponse::ok($this->subs->checkout($this->ctx->business(), $data));
+    }
+
+    public function confirm(Request $r)
+    {
+        $data = $r->validate(['session_id' => 'required|string|max:255']);
+        return ApiResponse::ok($this->subs->confirmCheckout($this->ctx->business(), $data['session_id']));
     }
 
     public function changePlan(Request $r)

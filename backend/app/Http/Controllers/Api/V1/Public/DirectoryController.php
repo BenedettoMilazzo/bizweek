@@ -12,6 +12,7 @@ use App\Services\Business\StatsService;
 use App\Services\Directory\CatalogueService;
 use App\Services\Directory\SearchService;
 use App\Services\Engagement\BookingService;
+use App\Services\Analytics\VisitorLocationService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 
@@ -25,6 +26,7 @@ class DirectoryController extends Controller
         private StatsService $stats,
         private ReviewService $reviews,
         private BookingService $bookings,
+        private VisitorLocationService $visitorLocation,
     ) {}
 
     private function sessionHash(Request $r): string
@@ -51,6 +53,7 @@ class DirectoryController extends Controller
     {
         $f = $request->validate([
             'q' => 'nullable|string|max:120',
+            'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180',
             'category' => 'nullable|string|max:170',
             'where' => 'nullable|string|max:170',
             'lat' => 'nullable|numeric|between:-90,90|required_with:lng',
@@ -68,7 +71,8 @@ class DirectoryController extends Controller
         $cfg = app(\App\Services\Settings\SettingsService::class);
         $f['per_page'] ??= $cfg->int('search.per_page'); // Impostazioni > Classificatore
         if (isset($f['lat']) && empty($f['radius_km'])) { $f['radius_km'] = $cfg->int('search.default_radius_km'); }
-        [$page, $cards] = $this->search->search($f, $request->user('sanctum')?->id, $this->sessionHash($request));
+        $location = $this->visitorLocation->fromRequest($request, ['latitude' => $request->input('latitude', $request->input('lat')), 'longitude' => $request->input('longitude', $request->input('lng'))]);
+        [$page, $cards] = $this->search->search($f, $request->user('sanctum')?->id, $this->sessionHash($request), true, $location);
         return ApiResponse::ok($cards, 200, ['pagination' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage()]]);
     }
 
@@ -102,9 +106,9 @@ class DirectoryController extends Controller
 
     public function event(Request $request, string $slug)
     {
-        $data = $request->validate(['type' => 'required|in:'.implode(',', array_keys(StatsService::COLUMNS)), 'source' => 'nullable|in:portal,website,search,api']);
+        $data = $request->validate(['type' => 'required|in:'.implode(',', array_keys(StatsService::COLUMNS)), 'source' => 'nullable|in:portal,website,search,api', 'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180']);
         $b = Business::where('slug', $slug)->where('status', 'published')->firstOrFail();
-        $this->stats->track($b->id, $data['type'], $data['source'] ?? 'portal', $this->sessionHash($request), $request->headers->get('referer'), (string) $request->userAgent());
+        $this->stats->track($b->id, $data['type'], $data['source'] ?? 'portal', $this->sessionHash($request), $request->headers->get('referer'), (string) $request->userAgent(), null, $this->visitorLocation->fromRequest($request, $data));
         return ApiResponse::ok(null, 202);
     }
 
@@ -137,7 +141,7 @@ class DirectoryController extends Controller
         app(\App\Services\Engagement\MessageService::class)->linkSender($id, auth('sanctum')->user());
 
         try {
-            $this->stats->track($b->id, 'form_submit', 'portal', $this->sessionHash($request), $request->headers->get('referer'), (string) $request->userAgent());
+            $this->stats->track($b->id, 'form_submit', 'portal', $this->sessionHash($request), $request->headers->get('referer'), (string) $request->userAgent(), null, $this->visitorLocation->fromRequest($request));
         } catch (\Throwable $e) {
             // non bloccare l'invio se la metrica non e' disponibile
         }

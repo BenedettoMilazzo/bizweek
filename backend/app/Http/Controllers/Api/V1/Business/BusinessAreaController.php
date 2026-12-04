@@ -83,6 +83,23 @@ class BusinessAreaController extends Controller
         return ApiResponse::ok($this->businesses->profile($this->ctx->business()->fresh()));
     }
 
+    public function updateSettings(Request $request)
+    {
+        $data = $request->validate([
+            'google_place_id' => 'sometimes|nullable|string|max:255',
+            'ecommerce' => 'sometimes|nullable|array',
+            'ecommerce.enabled' => 'sometimes|boolean',
+            'ecommerce.cart_enabled' => 'sometimes|boolean',
+            'catalog_kind' => 'sometimes|nullable|in:products,services',
+            'public_tabs' => 'sometimes|nullable|array',
+            'public_tabs.booking' => 'sometimes|boolean',
+            'public_tabs.contacts' => 'sometimes|boolean',
+        ]);
+        $b = $this->businesses->updateSettings($this->ctx->business(), $data, $request->user());
+
+        return ApiResponse::ok($this->businesses->profile($b));
+    }
+
     public function fiscal()
     {
         return ApiResponse::ok($this->ctx->business()->only(['legal_name', 'vat_number', 'tax_code', 'rea_number', 'sdi_code', 'pec_email']));
@@ -104,14 +121,48 @@ class BusinessAreaController extends Controller
 
     public function seo()
     {
-        return ApiResponse::ok($this->ctx->business()->only(['seo_title', 'seo_description', 'seo_noindex']));
+        $b = $this->ctx->business()->loadMissing(['cover', 'logo', 'primaryLocation', 'categories']);
+        $coverUrl = $b->cover?->url ?? null;
+        $primaryCat = $b->categories->first(fn ($c) => (bool) ($c->pivot->is_primary ?? false));
+        $publicPath = '/attivita/'.($primaryCat?->slug ?: 'scheda').'/'.$b->slug;
+
+        return ApiResponse::ok([
+            'seo_title' => $b->seo_title,
+            'seo_description' => $b->seo_description,
+            'seo_noindex' => (bool) $b->seo_noindex,
+            'og_title' => $b->og_title,
+            'og_description' => $b->og_description,
+            'twitter_title' => $b->twitter_title,
+            'twitter_description' => $b->twitter_description,
+            'preview' => [
+                'name' => $b->name,
+                'slug' => $b->slug,
+                'path' => $publicPath,
+                'city' => $b->primaryLocation?->city,
+                'cover_url' => $coverUrl,
+                'logo_url' => $b->logo?->url ?? null,
+                'short_description' => $b->short_description,
+            ],
+        ]);
     }
 
     public function updateSeo(Request $request)
     {
-        $data = $request->validate(['seo_title' => 'nullable|string|max:70', 'seo_description' => 'nullable|string|max:170', 'seo_noindex' => 'boolean']);
+        $data = $request->validate([
+            'seo_title' => 'nullable|string|max:70',
+            'seo_description' => 'nullable|string|max:170',
+            'seo_noindex' => 'sometimes|boolean',
+            'og_title' => 'nullable|string|max:120',
+            'og_description' => 'nullable|string|max:300',
+            'twitter_title' => 'nullable|string|max:120',
+            'twitter_description' => 'nullable|string|max:300',
+        ]);
         $b = $this->businesses->updateSeo($this->ctx->business(), $data, $request->user());
-        return ApiResponse::ok($b->only(['seo_title', 'seo_description', 'seo_noindex']));
+
+        return ApiResponse::ok($b->only([
+            'seo_title', 'seo_description', 'seo_noindex',
+            'og_title', 'og_description', 'twitter_title', 'twitter_description',
+        ]));
     }
 
     public function publication()
@@ -305,7 +356,15 @@ class BusinessAreaController extends Controller
     private function catalogRules(string $kind, bool $partial = false): array
     {
         $r = $partial ? 'sometimes|required|' : 'required|';
-        $common = ['name' => $r.'string|max:150', 'description' => 'nullable|string|max:3000', 'is_active' => 'boolean', 'media_id' => 'nullable|integer'];
+        $common = [
+            'name' => $r.'string|max:150',
+            'description' => 'nullable|string|max:3000',
+            'is_active' => 'boolean',
+            'media_id' => 'nullable|integer|exists:business_media,id',
+            'seo_title' => 'nullable|string|max:70',
+            'seo_description' => 'nullable|string|max:170',
+            'seo_noindex' => 'sometimes|boolean',
+        ];
         return $kind === 'products'
             ? $common + ['sku' => 'nullable|string|max:64', 'price' => 'nullable|numeric|min:0|max:9999999', 'sale_price' => 'nullable|numeric|min:0', 'availability' => 'nullable|in:in_stock,out_of_stock,on_request,preorder', 'brand' => 'nullable|string|max:100']
             : $common + ['price_from' => 'nullable|numeric|min:0|max:9999999', 'price_to' => 'nullable|numeric|min:0|max:9999999', 'price_unit' => 'nullable|string|max:30', 'duration_min' => 'nullable|integer|min:1|max:10000'];
@@ -339,6 +398,26 @@ class BusinessAreaController extends Controller
         $data = $request->validate(['ids' => 'required|array', 'ids.*' => 'integer']);
         $this->catalog->reorder($this->ctx->business(), $this->kind($request), $data['ids']);
         return ApiResponse::ok(null);
+    }
+
+    public function catalogImport(Request $request)
+    {
+        if ($this->kind($request) !== 'products') {
+            throw new \App\Exceptions\ApiException('VALIDATION_ERROR', 'Import disponibile solo per i prodotti', 422);
+        }
+        $data = $request->validate([
+            'items' => 'required|array|min:1|max:500',
+            'items.*.name' => 'nullable|string|max:150',
+            'items.*.sku' => 'nullable|string|max:64',
+            'items.*.description' => 'nullable|string|max:3000',
+            'items.*.price' => 'nullable|numeric|min:0|max:9999999',
+            'items.*.sale_price' => 'nullable|numeric|min:0',
+            'items.*.brand' => 'nullable|string|max:100',
+            'items.*.availability' => 'nullable|string|max:40',
+            'items.*.is_active' => 'nullable',
+        ]);
+
+        return ApiResponse::ok($this->catalog->importProducts($this->ctx->business(), $data['items']));
     }
 
     private function kind(Request $r): string

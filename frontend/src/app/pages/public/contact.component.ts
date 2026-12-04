@@ -132,6 +132,7 @@ import { RecaptchaService } from '../../core/recaptcha.service';
                 </div>
                 <div class="col-12 mt-2">
                   <button class="btn btn-accent" type="submit" [disabled]="busy">{{ busy ? 'Invio...' : 'Invia messaggio' }}</button>
+                  <p class="fs-8 text-muted mt-2 mb-0" *ngIf="captcha.enabled">Protetto da reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Termini</a></p>
                 </div>
               </div>
             </form>
@@ -176,7 +177,7 @@ export class ContactPageComponent implements OnInit {
     private api: ApiService,
     private settings: SiteSettings,
     private seo: SeoService,
-    private captcha: RecaptchaService,
+    public captcha: RecaptchaService,
     private sanitizer: DomSanitizer,
   ) {}
 

@@ -17,6 +17,8 @@ Route::prefix('public')->middleware('throttle:public')->group(function () {
 // ---------- Website Builder: area aziendale (X-Business-Id) ----------
 Route::middleware(['auth:sanctum', 'tenant'])->group(function () {
     Route::get('builder/components', [Meta::class, 'components']);
+    Route::get('builder/section-presets', [Meta::class, 'sectionPresets']);
+    Route::get('builder/section-presets/{id}', [Meta::class, 'sectionPreset'])->where('id', '[a-z0-9-]+');
     Route::get('builder/schema', [Meta::class, 'schema']);
     Route::get('builder/templates', [Meta::class, 'templates']);
     Route::get('builder/templates/{code}', [Meta::class, 'template']);

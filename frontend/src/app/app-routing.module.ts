@@ -1,62 +1,72 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { adminGuard, authGuard, businessGuard, customerGuard, sectionGuard } from './core/guards';
+import {
+  adminGuard, areaToAdminGuard, authGuard, businessGuard, customerGuard,
+  mediaToSchedaGuard, ownerMatch, paidPlanGuard, sectionGuard, staffMatch,
+} from './core/guards';
 
 const pub = () => import('./pages/public/catalog.component');
 const auth = () => import('./pages/public/auth-pages.component');
 const errors = () => import('./pages/errors/error-pages.component');
+const engagement = () => import('./pages/area/engagement.component');
 
 const routes: Routes = [
   // ---------- editor del sito (a tutto schermo)
-  { path: 'builder/:siteId/:pageId', canActivate: [businessGuard], loadComponent: () => import('./pages/builder/builder.component').then(m => m.BuilderComponent), title: 'Editor sito | BizWeek' },
+  { path: 'builder/:siteId/:pageId', canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/builder/builder.component').then(m => m.BuilderComponent), title: 'Editor sito | Bizweek' },
 
-  // Errori area (fuori dallo shell: evita conflitti di render con la sidebar)
-  { path: 'area/errore/:code', canActivate: [authGuard], loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { variant: 'area' }, title: 'Errore | Area' },
-
-  // ---------- area aziendale
+  // Legacy /area/* → /admin/* (guard + componente di fallback)
   {
-    path: 'area', loadComponent: () => import('./layout/area-shell.component').then(m => m.AreaShellComponent), canActivate: [authGuard],
+    path: 'area',
+    canActivate: [areaToAdminGuard],
+    loadComponent: () => import('./pages/area-redirect.component').then(m => m.AreaRedirectComponent),
     children: [
-      { path: 'sicurezza', loadComponent: () => import('./pages/area/security.component').then(m => m.AreaSecurityComponent), title: 'Sicurezza account | BizWeek' },
-      { path: 'nuova-attivita', loadComponent: () => import('./pages/area/new-business.component').then(m => m.NewBusinessComponent), title: 'Nuova attivita\' | BizWeek' },
-      { path: 'cliente', canActivate: [customerGuard], children: [
-        { path: '', pathMatch: 'full', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'dashboard' }, title: 'Dashboard cliente | BizWeek' },
-        { path: 'schede-seguite', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'followed' }, title: 'Schede attività seguite | BizWeek' },
-        { path: 'ordini', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'orders' }, title: 'Ordini | BizWeek' },
-        { path: 'messaggi', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'messages' }, title: 'Messaggi | BizWeek' },
-        { path: 'coupon', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'coupons' }, title: 'Coupon | BizWeek' },
-      ] },
-      { path: 'statistiche-utente', loadComponent: () => import('./pages/area/owner-area.component').then(m => m.OwnerAreaComponent), data: { section: 'stats' }, title: 'Statistiche utente | BizWeek' },
-      { path: 'analytics-utente', loadComponent: () => import('./pages/area/owner-area.component').then(m => m.OwnerAreaComponent), data: { section: 'analytics' }, title: 'Analytics utente | BizWeek' },
-      { path: '', children: [
-        { path: '', pathMatch: 'full', loadComponent: () => import('./pages/area/dashboard.component').then(m => m.AreaDashboardComponent), title: 'Dashboard | BizWeek' },
-        { path: '', canActivate: [businessGuard], children: [
-          { path: 'scheda', loadComponent: () => import('./pages/area/profile.component').then(m => m.AreaProfileComponent), title: 'Scheda | BizWeek' },
-          { path: 'contatti-orari', loadComponent: () => import('./pages/area/contacts.component').then(m => m.AreaContactsComponent), title: 'Contatti e orari | BizWeek' },
-          { path: 'sedi', loadComponent: () => import('./pages/area/locations.component').then(m => m.AreaLocationsComponent), title: 'Sedi | BizWeek' },
-          { path: 'catalogo', loadComponent: () => import('./pages/area/catalog.component').then(m => m.AreaCatalogComponent), title: 'Servizi e prodotti | BizWeek' },
-          { path: 'media', loadComponent: () => import('./pages/area/media.component').then(m => m.AreaMediaComponent), title: 'Foto e video | BizWeek' },
-          { path: 'recensioni', loadComponent: () => import('./pages/area/reviews.component').then(m => m.AreaReviewsComponent), title: 'Recensioni | BizWeek' },
-          { path: 'statistiche', loadComponent: () => import('./pages/area/stats.component').then(m => m.StatsComponent), title: 'Statistiche | BizWeek' },
-          { path: 'team', loadComponent: () => import('./pages/area/team.component').then(m => m.AreaTeamComponent), title: 'Team | BizWeek' },
-          { path: 'abbonamento', loadComponent: () => import('./pages/area/subscription.component').then(m => m.AreaSubscriptionComponent), title: 'Abbonamento | BizWeek' },
-          { path: 'sito', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
-          { path: 'sito/:tab', loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito web | BizWeek' },
-        ] },
-      ] },
-      { path: '**', redirectTo: '/area/errore/404' },
+      { path: '**', loadComponent: () => import('./pages/area-redirect.component').then(m => m.AreaRedirectComponent) },
     ],
   },
 
   // Login console (alias accettazione specifica): stesso form pubblico
   { path: 'admin/login', redirectTo: '/accedi', pathMatch: 'full' },
 
-  // ---------- amministrazione (allineata a bizweek)
+  // ---------- pannello /admin (staff backoffice + titolari attivita')
   {
     path: 'admin', loadComponent: () => import('./layout/admin-shell.component').then(m => m.AdminShellComponent), canActivate: [adminGuard],
     children: [
-      { path: 'errore/:code', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { variant: 'panel' }, title: 'Errore | Admin' },
-      { path: '', canActivate: [sectionGuard], data: { perm: 'admin.dashboard.view' }, loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminDashboardComponent), title: 'Admin | BizWeek' },
+      { path: 'errore/:code', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { variant: 'panel' }, title: 'Errore | Bizweek' },
+
+      // --- titolare (role user)
+      { path: '', pathMatch: 'full', canMatch: [ownerMatch], loadComponent: () => import('./pages/area/dashboard.component').then(m => m.AreaDashboardComponent), title: 'Dashboard | Bizweek' },
+      { path: 'sicurezza', loadComponent: () => import('./pages/area/security.component').then(m => m.AreaSecurityComponent), title: 'Sicurezza account | Bizweek' },
+      { path: 'nuova-attivita', canMatch: [ownerMatch], loadComponent: () => import('./pages/area/new-business.component').then(m => m.NewBusinessComponent), title: 'Nuova attivita\' | Bizweek' },
+      { path: 'cliente', canActivate: [customerGuard], children: [
+        { path: '', pathMatch: 'full', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'dashboard' }, title: 'Dashboard cliente | Bizweek' },
+        { path: 'schede-seguite', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'followed' }, title: 'Schede attività seguite | Bizweek' },
+        { path: 'ordini', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'orders' }, title: 'Ordini | Bizweek' },
+        { path: 'messaggi', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'messages' }, title: 'Messaggi | Bizweek' },
+        { path: 'coupon', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'coupons' }, title: 'Coupon | Bizweek' },
+        { path: 'aggiornamenti', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'updates' }, title: 'Aggiornamenti | Bizweek' },
+        { path: 'statistiche', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'stats' }, title: 'Statistiche | Bizweek' },
+        { path: 'analytics', loadComponent: () => import('./pages/area/customer-area.component').then(m => m.CustomerAreaComponent), data: { section: 'analytics' }, title: 'Analytics | Bizweek' },
+      ] },
+      { path: 'abbonamento', canMatch: [ownerMatch], canActivate: [businessGuard], loadComponent: () => import('./pages/area/subscription.component').then(m => m.AreaSubscriptionComponent), title: 'Abbonamento | Bizweek' },
+      { path: 'schede-seguite', pathMatch: 'full', redirectTo: 'follower' },
+      { path: 'follower', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/engagement.component').then(m => m.BizFollowersComponent), title: 'Follower | Bizweek' },
+      { path: 'scheda', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/profile.component').then(m => m.AreaProfileComponent), title: 'Scheda attivita\' | Bizweek' },
+      { path: 'contatti-orari', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/contacts.component').then(m => m.AreaContactsComponent), title: 'Contatti e orari | Bizweek' },
+      { path: 'sedi', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/locations.component').then(m => m.AreaLocationsComponent), title: 'Sedi | Bizweek' },
+      { path: 'catalogo', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/catalog.component').then(m => m.AreaCatalogComponent), title: 'Servizi e prodotti | Bizweek' },
+      { path: 'media', canMatch: [ownerMatch], canActivate: [mediaToSchedaGuard, businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/profile.component').then(m => m.AreaProfileComponent), title: 'Gallery | Bizweek' },
+      { path: 'recensioni', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/reviews.component').then(m => m.AreaReviewsComponent), title: 'Recensioni | Bizweek' },
+      { path: 'mie-statistiche', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/stats.component').then(m => m.StatsComponent), data: { mode: 'stats' }, title: 'Statistiche | Bizweek' },
+      { path: 'mie-analytics', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => engagement().then(m => m.BizAnalyticsComponent), title: 'Analytics | Bizweek' },
+      { path: 'team', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/area/team.component').then(m => m.AreaTeamComponent), title: 'Team | Bizweek' },
+      { path: 'sito', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito attivita\' | Bizweek' },
+      { path: 'sito/:tab', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => import('./pages/site/site.component').then(m => m.SiteComponent), title: 'Sito attivita\' | Bizweek' },
+      { path: 'ordini', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => engagement().then(m => m.BizOrdersComponent), title: 'Ordini | Bizweek' },
+      { path: 'prenotazioni', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => engagement().then(m => m.BizBookingsComponent), title: 'Prenotazioni | Bizweek' },
+      { path: 'messaggi', canMatch: [ownerMatch], canActivate: [businessGuard, paidPlanGuard], loadComponent: () => engagement().then(m => m.BizMessagesComponent), title: 'Messaggi | Bizweek' },
+
+      // --- staff backoffice
+      { path: '', pathMatch: 'full', canMatch: [staffMatch], canActivate: [sectionGuard], data: { perm: 'admin.dashboard.view' }, loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminDashboardComponent), title: 'Admin | Bizweek' },
       { path: 'attivita', canActivate: [sectionGuard], data: { perm: 'admin.businesses.manage' }, loadComponent: () => import('./pages/admin/admin-main.component').then(m => m.AdminBusinessesComponent), title: 'Attivita\' | Admin' },
       { path: 'moderazione', pathMatch: 'full', redirectTo: 'moderazione/recensioni' },
       { path: 'moderazione/segnalazioni', pathMatch: 'full', redirectTo: 'moderazione/ticket' },
@@ -76,7 +86,7 @@ const routes: Routes = [
       { path: 'edit-home', canActivate: [sectionGuard], data: { perm: 'admin.settings.manage' }, loadComponent: () => import('./pages/admin/admin-edit-home.component').then(m => m.AdminEditHomeComponent), title: 'Edit home | Admin' },
       { path: 'impostazioni', canActivate: [sectionGuard], data: { perm: ['admin.settings.manage', 'admin.roles.manage'] }, loadComponent: () => import('./pages/admin/admin-settings.component').then(m => m.AdminSettingsComponent), title: 'Impostazioni | Admin' },
       { path: 'audit', canActivate: [sectionGuard], data: { perm: 'admin.audit.view' }, loadComponent: () => import('./pages/admin/admin-data.component').then(m => m.AdminAuditComponent), title: 'Registro | Admin' },
-      { path: '**', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { code: 404, variant: 'panel' }, title: 'Pagina non trovata | Admin' },
+      { path: '**', loadComponent: () => errors().then(m => m.ErrorPageComponent), data: { code: 404, variant: 'panel' }, title: 'Pagina non trovata | Bizweek' },
     ],
   },
 

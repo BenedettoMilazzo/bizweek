@@ -151,7 +151,7 @@ class PublicSiteService
         ]);
         if ($mode === 'live' && $out['status'] === 200 && $request) {
             $this->stats->track($b->id, 'website_view', 'website', hash('sha256', $request->ip().'|'.$request->userAgent().'|'.now()->toDateString().'|'.config('app.key')),
-                $request->headers->get('referer'), (string) $request->userAgent(), $site->id);
+                $request->headers->get('referer'), (string) $request->userAgent(), $site->id, app(\App\Services\Analytics\VisitorLocationService::class)->fromRequest($request));
         }
         return $out;
     }

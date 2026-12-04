@@ -1,6 +1,5 @@
 ﻿import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, forkJoin } from 'rxjs';
 import { COMMON, SHARED } from '../../shared/shared';
@@ -33,27 +32,14 @@ interface HealthCard {
   styles: [`
     :host { display: block; font-family: Inter, system-ui, sans-serif; color: var(--ins-night, #0F172A); }
 
-    .page-head {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
-      gap: 1rem; margin-bottom: 1.5rem;
-    }
-    .page-kicker {
-      font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-      color: var(--ins-coral, #F97316); margin-bottom: .35rem;
-    }
-    .page-title {
-      font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-weight: 800;
-      font-size: clamp(1.45rem, 2vw, 1.75rem); letter-spacing: -.035em; margin: 0 0 .25rem;
-    }
-    .page-sub { margin: 0; max-width: 34rem; color: #64748B; font-size: .875rem; line-height: 1.45; }
-    .search-wrap { position: relative; width: min(100%, 280px); }
-    .search-wrap lucide-icon { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }
-    .search-wrap input {
+    .page-hero .search-wrap { position: relative; width: min(100%, 280px); }
+    .page-hero .search-wrap lucide-icon { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }
+    .page-hero .search-wrap input {
       border-radius: .75rem; border: 1px solid #E2E8F0; background: #fff;
-      padding: .6rem .9rem .6rem 2.4rem; font-size: .875rem;
+      padding: .55rem .85rem .55rem 2.3rem; font-size: .875rem;
       box-shadow: 0 1px 2px rgba(15,23,42,.04);
     }
-    .search-wrap input:focus { border-color: rgba(79,70,229,.45); box-shadow: 0 0 0 3px rgba(79,70,229,.12); outline: 0; }
+    .page-hero .search-wrap input:focus { border-color: rgba(79,70,229,.45); box-shadow: 0 0 0 3px rgba(79,70,229,.12); outline: 0; }
 
     .layout {
       display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 1.35rem; align-items: start;
@@ -229,15 +215,16 @@ interface HealthCard {
     .env-table td code { font-size: .82rem; }
   `],
   template: `
-  <div class="page-head">
+  <ins-breadcrumb [items]="crumbs"></ins-breadcrumb>
+  <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
     <div>
-      <div class="page-kicker">Piattaforma</div>
-      <h1 class="page-title">Impostazioni</h1>
-      <p class="page-sub">Configura branding, integrazioni, sicurezza e accessi. Ogni sezione ha un salvataggio dedicato.</p>
+      <div class="text-uppercase fw-bold opacity-75 fs-8 mb-1" style="letter-spacing:.08em">Piattaforma</div>
+      <h1 class="h3 mb-1">Impostazioni</h1>
+      <p class="mb-0 opacity-75 fs-7">Configura branding, integrazioni, sicurezza e accessi. Ogni sezione ha un salvataggio dedicato.</p>
     </div>
     <div class="search-wrap" *ngIf="groups.length || canRoles">
       <lucide-icon name="search" [size]="15"></lucide-icon>
-      <input class="form-control" [(ngModel)]="navQ" placeholder="Cerca sezione..." aria-label="Cerca impostazioni">
+      <input class="form-control" [(ngModel)]="navQ" (ngModelChange)="rebuildNavCats()" placeholder="Cerca sezione..." aria-label="Cerca impostazioni">
     </div>
   </div>
 
@@ -252,9 +239,9 @@ interface HealthCard {
         <span class="lbl">Panoramica</span>
       </button>
 
-      <ng-container *ngFor="let cat of navCategories">
+      <ng-container *ngFor="let cat of navCats; trackBy: trackNavCat">
         <div class="cat" *ngIf="cat.items.length">{{ cat.label }}</div>
-        <button *ngFor="let it of cat.items" type="button" class="nav-item"
+        <button *ngFor="let it of cat.items; trackBy: trackNavItem" type="button" class="nav-item"
           [class.active]="tab === it.key" (click)="select(it.key)" [attr.data-tab]="it.key">
           <span class="ic"><lucide-icon [name]="it.icon" [size]="14"></lucide-icon></span>
           <span class="lbl">{{ it.label }}</span>
@@ -501,7 +488,7 @@ interface HealthCard {
           </form>
         </div></div>
         <div class="soft-card" *ngFor="let sc of scopes">
-          <div class="px-3 py-3 border-bottom fw-semibold">{{ sc.key === 'business' ? 'Ruoli attivita\'' : sc.label }}</div>
+          <div class="px-3 py-3 border-bottom fw-semibold">{{ sc.label }}</div>
           <div class="table-responsive"><table class="table table-sm matrix mb-0 fs-7">
             <thead><tr><th>Permesso</th><th class="rot text-center" *ngFor="let r of sc.roles"><span class="badge text-bg-light">{{ r.name }}</span><div>{{ r.label }}</div><div class="fw-normal text-muted">{{ r.users_count }} utenti</div></th></tr></thead>
             <tbody>
@@ -604,6 +591,7 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
   };
   dbBusy = false; dbMsg = ''; dbMsgOk = false;
   tab = 'panoramica'; active: SGroup | null = null; navQ = '';
+  navCats: NavCat[] = [];
   model: Record<string, any> = {}; private original: Record<string, string> = {};
   dirty: Record<string, boolean> = {}; err: Record<string, string> = {}; reveal: Record<string, boolean> = {};
   clear = new Set<string>(); busy = false; testing = false; loadError = '';
@@ -619,6 +607,7 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
   ogImageUrl: string | null = null;
   private qpSub?: Subscription;
   private settingsReady = false;
+  private syncingUrl = false;
   private readonly featuredOrder = ['admin', 'editor', 'user', 'customer'];
 
   private readonly navCatDefs: { id: string; label: string; keys: string[] }[] = [
@@ -630,13 +619,14 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     { id: 'access', label: 'Accesso e privacy', keys: ['security', 'gdpr'] },
   ];
 
-  constructor(private api: ApiService, private toast: ToastService, private confirm: ConfirmService, private site: SiteSettings, private route: ActivatedRoute, private router: Router, private location: Location, auth: AuthService) {
+  constructor(private api: ApiService, private toast: ToastService, private confirm: ConfirmService, private site: SiteSettings, private route: ActivatedRoute, private router: Router, auth: AuthService) {
     this.canSettings = auth.can('admin.settings.manage'); this.canRoles = auth.can('admin.roles.manage');
     this.siteName = site.get('site.name', 'BizWeek');
     this.ogImageUrl = site.get('seo.og_image') || site.get('brand.og_image') || null;
+    this.rebuildNavCats();
   }
 
-  private readonly studioKeys = ['seo', 'google', 'payments', 'branding', 'general', 'social'] as const;
+  private readonly studioKeys = ['seo', 'google', 'payments', 'branding', 'general', 'social', 'mail'] as const;
   private readonly groupBlurbs: Record<string, string> = {
     general: 'Nome, slogan, topbar, registrazioni, manutenzione e ordine della sidebar admin.',
     company: 'Ragione sociale, P.IVA e dati fiscali per piede e ricevute.',
@@ -696,7 +686,36 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     gdpr: { label: 'Privacy e cookie', icon: 'cookie' },
   };
 
-  get navCategories(): NavCat[] {
+  get crumbs(): { label: string; link?: string | any[] }[] {
+    const section = this.sectionLabel(this.tab);
+    const items: { label: string; link?: string | any[] }[] = [
+      { label: 'Admin', link: '/admin' },
+      { label: 'Impostazioni', link: section && this.tab !== 'panoramica' ? ['/admin/impostazioni'] : undefined },
+    ];
+    if (section && this.tab !== 'panoramica') {
+      items.push({ label: section });
+    }
+    return items;
+  }
+
+  get quickLinks(): { key: string; label: string; icon: string }[] {
+    const prefer = ['general', 'branding', 'payments', 'mail', 'security', 'seo'];
+    return prefer
+      .map(k => this.groups.find(g => g.key === k))
+      .filter((g): g is SGroup => !!g)
+      .map(g => ({ key: g.key, label: g.label, icon: g.icon || 'settings' }));
+  }
+
+  get navEmpty(): boolean {
+    const hasItems = this.navCats.some(c => c.items.length > 0);
+    const showPanoramica = this.canSettings && this.matchesNav('panoramica');
+    return !hasItems && !showPanoramica;
+  }
+
+  trackNavCat(_: number, cat: NavCat) { return cat.id; }
+  trackNavItem(_: number, it: NavCat['items'][number]) { return it.key; }
+
+  rebuildNavCats() {
     const known = new Set(this.navCatDefs.flatMap(c => c.keys));
     const cats: NavCat[] = this.navCatDefs.map(def => ({
       id: def.id,
@@ -722,21 +741,14 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
       systemItems.push({ key: 'ambiente', label: 'Ambiente server', icon: 'hard-drive', kind: 'extra' });
     }
     cats.push({ id: 'system', label: 'Sistema', items: systemItems });
-    return cats;
+    this.navCats = cats;
   }
 
-  get quickLinks(): { key: string; label: string; icon: string }[] {
-    const prefer = ['general', 'branding', 'payments', 'mail', 'security', 'seo'];
-    return prefer
-      .map(k => this.groups.find(g => g.key === k))
-      .filter((g): g is SGroup => !!g)
-      .map(g => ({ key: g.key, label: g.label, icon: g.icon || 'settings' }));
-  }
-
-  get navEmpty(): boolean {
-    const hasItems = this.navCategories.some(c => c.items.length > 0);
-    const showPanoramica = this.canSettings && this.matchesNav('panoramica');
-    return !hasItems && !showPanoramica;
+  private sectionLabel(key: string): string {
+    if (key === 'panoramica') { return 'Panoramica'; }
+    if (key === 'ruoli') { return 'Ruoli e permessi'; }
+    if (key === 'ambiente') { return 'Ambiente server'; }
+    return this.groups.find(g => g.key === key)?.label || key;
   }
 
   get partnerItems(): any[] {
@@ -767,8 +779,8 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
   }
 
   isStudio(key: string): boolean { return (this.studioKeys as readonly string[]).includes(key); }
-  studioKind(key: string): 'seo' | 'google' | 'payments' | 'branding' | 'general' | 'social' {
-    return key as 'seo' | 'google' | 'payments' | 'branding' | 'general' | 'social';
+  studioKind(key: string): 'seo' | 'google' | 'payments' | 'branding' | 'general' | 'social' | 'mail' {
+    return key as 'seo' | 'google' | 'payments' | 'branding' | 'general' | 'social' | 'mail';
   }
 
   groupBlurb(g: SGroup): string {
@@ -891,6 +903,7 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     } else if (this.canRoles) { this.select('ruoli', false); }
     if (this.canRoles) { this.loadRoles(); }
     this.qpSub = this.route.queryParamMap.subscribe(q => {
+      if (this.syncingUrl) { return; }
       if (!this.settingsReady && this.canSettings) { return; }
       this.applySezione(q.get('sezione') || (this.canSettings ? 'panoramica' : 'ruoli'));
     });
@@ -953,6 +966,7 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     const brandOg = fields.find(f => f.key === 'brand.og_image');
     this.ogImageUrl = seoOg?.url || brandOg?.url || null;
     this.rebuildHealth();
+    this.rebuildNavCats();
   }
 
   private dbPayload() {
@@ -1008,21 +1022,23 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
   }
 
   select(key: string, nav = true) {
-    if (this.tab === key && (key === 'panoramica' || key === 'ruoli' || key === 'ambiente' || this.active?.key === key)) {
-      if (nav) { this.syncSezioneUrl(key === 'panoramica' ? null : key); }
-      return;
-    }
-    this.tab = key; this.testResult = null;
-    this.active = this.groups.find(g => g.key === key) || null;
+    this.applySezione(key);
     if (nav) { this.syncSezioneUrl(key === 'panoramica' ? null : key); }
   }
 
   private syncSezioneUrl(key: string | null) {
-    const tree = this.router.createUrlTree([], {
+    const current = this.route.snapshot.queryParamMap.get('sezione');
+    const next = key || null;
+    if ((current || null) === next) { return; }
+    this.syncingUrl = true;
+    this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: key ? { sezione: key } : {},
+      queryParams: next ? { sezione: next } : {},
+      replaceUrl: true,
+    }).finally(() => {
+      // Lascia emettere eventuale queryParamMap prima di riabilitare.
+      setTimeout(() => { this.syncingUrl = false; }, 0);
     });
-    this.location.replaceState(this.router.serializeUrl(tree));
   }
 
   testLabel(t: string) { return TEST_LABEL[t] || 'Prova'; }
@@ -1062,6 +1078,14 @@ export class AdminSettingsComponent implements OnInit, OnDestroy {
     if (f.type === 'list') { return String(v || '').split('\n').map(x => x.trim()).filter(Boolean); }
     if ((f.type === 'int' || f.type === 'number') && (v === '' || v === null || v === undefined)) { return null; }
     if (typeof v === 'string' && v.trim() === '' && f.type !== 'secret') { return null; }
+    // Chiavi gateway: normalizza copia-incolla da Dashboard / .env (spazi, zero-width, virgolette, KEY=value).
+    if (typeof v === 'string' && /^(stripe|paypal|nexi)\./.test(f.key)) {
+      let clean = v.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+      const env = clean.match(/^[A-Z0-9_.]+=\s*(.+)$/i);
+      if (env) { clean = env[1].trim(); }
+      clean = clean.replace(/^[\s"'`“”‘’]+|[\s"'`“”‘’]+$/g, '').replace(/\s+/g, '');
+      return clean || null;
+    }
     return v;
   }
 

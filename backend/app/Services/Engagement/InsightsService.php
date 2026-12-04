@@ -11,9 +11,11 @@ use App\Models\BusinessMessageReply;
 use App\Models\BusinessOrder;
 use App\Models\BusinessOrderItem;
 use App\Models\BusinessReview;
+use App\Models\StatisticEvent;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Dati reali per dashboard, statistiche e analytics:
@@ -89,7 +91,13 @@ class InsightsService
         $views = (int) DB::table('business_statistics')->where('business_id', $b->id)->where('date', '>=', $from->toDateString())->sum('listing_views');
 
         $labels = [];
-        $series = ['orders' => [], 'revenue_cents' => [], 'messages' => [], 'bookings' => [], 'followers' => []];
+        $series = ['orders' => [], 'revenue_cents' => [], 'messages' => [], 'bookings' => [], 'followers' => [], 'views' => []];
+        $viewsDaily = collect();
+        if (Schema::hasTable('business_statistics')) {
+            $viewsDaily = DB::table('business_statistics')->where('business_id', $b->id)->where('date', '>=', $from->toDateString())
+                ->select('date', DB::raw('COALESCE(listing_views,0) + COALESCE(website_views,0) AS views'))
+                ->get()->keyBy(fn ($r) => $r->date instanceof \DateTimeInterface ? $r->date->format('Y-m-d') : substr((string) $r->date, 0, 10));
+        }
         for ($d = $from->copy(); $d <= now(); $d->addDay()) {
             $k = $d->toDateString();
             $labels[] = $k;
@@ -98,6 +106,53 @@ class InsightsService
             $series['messages'][] = (int) ($msgDaily[$k] ?? 0);
             $series['bookings'][] = (int) ($bkDaily[$k] ?? 0);
             $series['followers'][] = (int) ($fDaily[$k] ?? 0);
+            $series['views'][] = (int) ($viewsDaily[$k]->views ?? 0);
+        }
+
+        // Serie mensile: views, ordini, follower (ultimi N mesi del periodo selezionato)
+        $monthsBack = max(3, (int) ceil($days / 30));
+        $monthFrom = now()->startOfMonth()->subMonths($monthsBack - 1);
+        $ordersMonthly = $valid()->where('created_at', '>=', $monthFrom)
+            ->select(DB::raw("DATE_FORMAT(created_at, '%Y-%m') AS m"), DB::raw('COUNT(*) AS n'))
+            ->groupBy('m')->pluck('n', 'm');
+        $followersMonthly = BusinessFollow::withoutGlobalScopes()->where('business_id', $b->id)->where('created_at', '>=', $monthFrom)
+            ->select(DB::raw("DATE_FORMAT(created_at, '%Y-%m') AS m"), DB::raw('COUNT(*) AS n'))->groupBy('m')->pluck('n', 'm');
+        $viewsMonthly = collect();
+        if (Schema::hasTable('business_statistics')) {
+            $viewsMonthly = DB::table('business_statistics')->where('business_id', $b->id)->where('date', '>=', $monthFrom->toDateString())
+                ->select(DB::raw("DATE_FORMAT(date, '%Y-%m') AS m"), DB::raw('COALESCE(SUM(listing_views),0) + COALESCE(SUM(website_views),0) AS views'))
+                ->groupBy('m')->pluck('views', 'm');
+        }
+        $monthLabels = [];
+        $seriesMonthly = ['views' => [], 'orders' => [], 'followers' => []];
+        for ($m = $monthFrom->copy(); $m <= now(); $m->addMonth()) {
+            $k = $m->format('Y-m');
+            $monthLabels[] = $k;
+            $seriesMonthly['views'][] = (int) ($viewsMonthly[$k] ?? 0);
+            $seriesMonthly['orders'][] = (int) ($ordersMonthly[$k] ?? 0);
+            $seriesMonthly['followers'][] = (int) ($followersMonthly[$k] ?? 0);
+        }
+
+        // Visite per zona (geo visitatori da statistic_events)
+        $byVisitorRegion = [];
+        $byVisitorCity = [];
+        if (Schema::hasTable('statistic_events')) {
+            $evBase = StatisticEvent::withoutGlobalScopes()
+                ->where('business_id', $b->id)
+                ->where('created_at', '>=', $from)
+                ->whereIn('event_type', ['listing_view', 'website_view']);
+            if (Schema::hasColumn('statistic_events', 'visitor_region')) {
+                $byVisitorRegion = (clone $evBase)->whereNotNull('visitor_region')->where('visitor_region', '!=', '')
+                    ->selectRaw('visitor_region as name, COUNT(*) as c')
+                    ->groupBy('visitor_region')->orderByDesc('c')->limit(30)
+                    ->get()->map(fn ($r) => ['name' => $r->name, 'views' => (int) $r->c])->values()->all();
+            }
+            if (Schema::hasColumn('statistic_events', 'visitor_city')) {
+                $byVisitorCity = (clone $evBase)->whereNotNull('visitor_city')->where('visitor_city', '!=', '')
+                    ->selectRaw('visitor_city as name, visitor_region as region, COUNT(*) as c')
+                    ->groupBy('visitor_city', 'visitor_region')->orderByDesc('c')->limit(30)
+                    ->get()->map(fn ($r) => ['name' => $r->name, 'region' => $r->region, 'views' => (int) $r->c])->values()->all();
+            }
         }
 
         return [
@@ -118,6 +173,9 @@ class InsightsService
             'followers' => ['total' => $followersTotal, 'new' => $followersNew],
             'coupons' => ['top' => $coupons, 'redemptions' => (int) BusinessCoupon::withoutGlobalScopes()->where('business_id', $b->id)->sum('redemptions_count')],
             'series' => ['labels' => $labels] + $series,
+            'series_monthly' => ['labels' => $monthLabels] + $seriesMonthly,
+            'by_visitor_region' => $byVisitorRegion,
+            'by_visitor_city' => $byVisitorCity,
         ];
     }
 
@@ -126,18 +184,44 @@ class InsightsService
     public function customerDashboard(User $u, FollowService $follows): array
     {
         $orders = BusinessOrder::withoutGlobalScopes()->where('user_id', $u->id);
+        $valid = (clone $orders)->whereNotIn('status', BusinessOrder::VOID);
+        $validCount = (clone $valid)->count();
+        $spent = (int) (clone $valid)->sum('total_cents');
+        $followed = $follows->listForCustomer($u);
+        $allCoupons = $this->customerCoupons($u);
+        $promotions = array_slice($allCoupons, 0, 6);
+        $topBusinesses = BusinessOrder::withoutGlobalScopes()
+            ->where('business_orders.user_id', $u->id)
+            ->whereNotIn('business_orders.status', BusinessOrder::VOID)
+            ->join('businesses as b', 'b.id', '=', 'business_orders.business_id')
+            ->select('b.name', 'b.slug', DB::raw('COUNT(*) AS orders'), DB::raw('SUM(business_orders.total_cents) AS cents'))
+            ->groupBy('b.id', 'b.name', 'b.slug')->orderByDesc('cents')->limit(5)->get();
+
         return [
             'user' => ['first_name' => $u->first_name, 'last_name' => $u->last_name, 'email' => $u->email, 'member_since' => $u->created_at],
             'counts' => [
-                'follows' => BusinessFollow::withoutGlobalScopes()->where('user_id', $u->id)->count(),
+                'follows' => count($followed),
                 'orders_open' => (clone $orders)->whereIn('status', ['pending', 'confirmed', 'ready'])->count(),
                 'orders_total' => (clone $orders)->count(),
                 'messages_unread' => $this->messages->unreadForCustomer($u),
-                'coupons_available' => $this->customerCouponsQuery($u)->count(),
+                'coupons_available' => count($allCoupons),
                 'notifications_unread' => $u->unreadNotifications()->count(),
             ],
+
+            'spending' => [
+                'spent_cents' => $spent,
+                'average_cents' => $validCount ? (int) round($spent / $validCount) : 0,
+                'saved_cents' => (int) (clone $valid)->sum('discount_cents'),
+                'with_coupon' => (clone $valid)->whereNotNull('coupon_id')->count(),
+                'valid_orders' => $validCount,
+                'by_status' => (clone $orders)->select('status', DB::raw('COUNT(*) AS n'))->groupBy('status')->pluck('n', 'status'),
+                'by_fulfilment' => (clone $valid)->select('fulfilment', DB::raw('COUNT(*) AS n'))->groupBy('fulfilment')->pluck('n', 'fulfilment'),
+            ],
+            'followed' => array_slice($followed, 0, 6),
+            'promotions' => $promotions,
+            'top_businesses' => $topBusinesses,
             'recent_orders' => (clone $orders)->with('business:id,name,slug')->orderByDesc('id')->limit(5)
-                ->get(['id', 'number', 'business_id', 'status', 'total_cents', 'created_at']),
+                ->get(['id', 'number', 'business_id', 'status', 'fulfilment', 'total_cents', 'created_at']),
             'updates' => collect($follows->feed($u, ['per_page' => 5])->items())->values(),
             'notifications' => $u->notifications()->latest()->limit(6)->get(['id', 'data', 'read_at', 'created_at']),
         ];

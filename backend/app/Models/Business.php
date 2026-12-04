@@ -19,7 +19,10 @@ class Business extends Model
         'seo_noindex' => 'boolean',
         'verified_at' => 'datetime',
         'published_at' => 'datetime',
-        'rating_avg' => 'float'
+        'rating_avg' => 'float',
+        'google_rating' => 'float',
+        'google_reviews_count' => 'integer',
+        'google_rating_synced_at' => 'datetime',
     ];
 
     public function members() { return $this->hasMany(BusinessUser::class); }

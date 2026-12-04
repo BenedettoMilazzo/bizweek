@@ -106,7 +106,8 @@ export class RichEditorComponent implements OnInit, OnDestroy, ControlValueAcces
     this.editor = new Editor({
       element: this.host.nativeElement,
       extensions: [
-        StarterKit.configure({ heading: false, codeBlock: false, code: false, blockquote: false, horizontalRule: false }),
+        // StarterKit 3.x include gia' Link: disabilitarlo evita il warning "Duplicate extension names: ['link']".
+        StarterKit.configure({ heading: false, codeBlock: false, code: false, blockquote: false, horizontalRule: false, link: false }),
         Link.configure({ openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } }),
         Placeholder.configure({ placeholder: this.placeholder }),
       ],

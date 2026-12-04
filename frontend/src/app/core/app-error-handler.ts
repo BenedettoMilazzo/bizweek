@@ -22,11 +22,9 @@ export class AppErrorHandler implements ErrorHandler {
       const zone = this.injector.get(NgZone);
       const url = router.url || '/';
       if (/\/errore\/500(?:\?|$)/.test(url)) { return; }
-      const target = url.startsWith('/admin')
+      const target = url.startsWith('/admin') || url.startsWith('/area')
         ? '/admin/errore/500'
-        : url.startsWith('/area')
-          ? '/area/errore/500'
-          : '/errore/500';
+        : '/errore/500';
       this.navigating = true;
       zone.run(() => {
         void router.navigateByUrl(target).finally(() => { this.navigating = false; });

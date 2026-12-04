@@ -16,8 +16,9 @@ export class SeoService {
   set(o: { title: string; description?: string; path?: string; image?: string | null; noindex?: boolean; jsonLd?: any; ogTitle?: string; ogDescription?: string; twitterTitle?: string; twitterDescription?: string }): void {
     // Impostazioni > SEO: suffisso, OG/Twitter, robots, canonical, keywords, JSON-LD
     const name = this.settings.get<string>('site.name', 'BizWeek');
-    const suffix = this.settings.get<string>('seo.default_title_suffix', ' | BizWeek');
-    const t = !suffix || o.title.includes(name) ? o.title : o.title + suffix;
+    // Il sito pubblico usa sempre il formato "nome pagina | BizWeek".
+    const pageTitle = String(o.title || '').trim().replace(/\s*\|\s*BizWeek(?:\s+Admin)?\s*$/i, '').trim();
+    const t = pageTitle + ' | BizWeek';
     const desc = o.description || this.settings.get<string>('seo.default_description', 'Trova attivita\' locali in tutta Italia: orari, contatti, recensioni e siti web.');
     const noindex = o.noindex || this.settings.get('seo.indexing_enabled') === false;
     const ogTitle = o.ogTitle || this.settings.get<string>('seo.og_title') || t;

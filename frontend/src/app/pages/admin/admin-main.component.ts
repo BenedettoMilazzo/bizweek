@@ -10,6 +10,7 @@ import { ConfirmService } from '../../core/confirm.service';
 import { SiteSettings } from '../../core/site-settings.service';
 import { AuthService } from '../../core/auth.service';
 import { ChartComponent, COLORS } from '../area/chart.component';
+import { downloadProductTemplate, exportProducts, parseCatalogFile } from '../../shared/catalog-import.util';
 
 @Component({
   selector: 'ins-admin-dashboard', standalone: true, imports: [...COMMON, ...SHARED, ChartComponent],
@@ -267,18 +268,55 @@ export class AdminDashboardComponent implements OnInit {
 @Component({
   selector: 'ins-admin-businesses', standalone: true, imports: [...COMMON, ...SHARED, FormsModule],
   styles: [`
-    .sheet-tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
-    .sheet-tabs button {
-      border: 1px solid #E2E8F0; background: #fff; border-radius: 999px; padding: .4rem .9rem;
-      font-size: .82rem; font-weight: 650; color: #475569;
+    /* Tab scheda: stile primario in styles.scss (.ins-modal .sheet-tabs) per non dipendere dal lazy chunk */
+    .sheet-tabs { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .85rem; list-style: none; padding: 0; }
+    .sheet-tabs .nav-link {
+      border: 1px solid #E2E8F0; background: #fff; border-radius: 999px; padding: .32rem .78rem;
+      font-size: .78rem; font-weight: 650; color: #475569;
     }
-    .sheet-tabs button.active { background: linear-gradient(135deg,#6366F1,#4F46E5); color: #fff; border-color: transparent; }
+    .sheet-tabs .nav-link.active { background: linear-gradient(135deg,#6366F1,#4F46E5); color: #fff; border-color: transparent; }
+    .biz-modal-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .35rem; }
+    .sheet-card {
+      background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: .95rem;
+      padding: .85rem 1rem; margin-bottom: .75rem;
+    }
+    .sheet-card > .section-title,
+    .sheet-card > .sheet-card-head .section-title {
+      font-size: .95rem; font-weight: 800; letter-spacing: -.015em; color: #0E1A33; margin: 0 0 .65rem;
+    }
+    .sheet-card-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: .5rem; margin-bottom: .65rem;
+    }
+    .sheet-card-head .section-title { margin-bottom: 0; }
+    .sheet-card .row { --bs-gutter-y: .65rem; }
+    .prod-form {
+      border: 1px solid #E2E8F0; border-radius: 1rem; padding: 1rem 1.1rem;
+      background: linear-gradient(180deg, #fff 0%, #F8FAFC 100%);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, .05);
+    }
+    .prod-form .prod-form-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: .5rem; margin-bottom: .85rem; padding-bottom: .7rem; border-bottom: 1px solid #E2E8F0;
+    }
+    .prod-form .prod-form-head .eyebrow {
+      font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #64748B; margin-bottom: .2rem;
+    }
     .media-thumb {
       aspect-ratio: 4/3; border-radius: .85rem; overflow: hidden; background: #F1F5F9;
       border: 1px solid #E2E8F0; display: grid; place-items: center;
     }
     .media-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .map-box { border: 1px solid #E2E8F0; border-radius: 1rem; padding: 1rem; background: #F8FAFC; }
+    .map-box { border: 1px solid #E2E8F0; border-radius: .85rem; padding: .85rem; background: #fff; }
+    .owner-pick { position: relative; }
+    .owner-pick .owner-selected {
+      display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+      border: 1px solid #E2E8F0; border-radius: .75rem; padding: .55rem .75rem; background: #F8FAFC;
+    }
+    .owner-pick .owner-selected .meta { min-width: 0; }
+    .owner-pick .owner-selected .name { font-weight: 650; color: #0F172A; }
+    .owner-pick .owner-selected .email { font-size: .78rem; color: #64748B; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .owner-pick .list-group { max-height: 220px; overflow: auto; }
     .page-hero {
       background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 55%, #312E81 100%);
       color: #fff; border-radius: 1.25rem; padding: 1.15rem 1.35rem; margin-bottom: 1rem;
@@ -352,6 +390,36 @@ export class AdminDashboardComponent implements OnInit {
     .event-form {
       border: 1px solid #E2E8F0; border-radius: 1rem; padding: 1rem 1.1rem; background: #F8FAFC;
     }
+    .prod-img-zone {
+      border: 1.5px dashed #CBD5E1; border-radius: 1rem; background: #fff;
+      padding: .85rem; text-align: center; transition: border-color .15s ease, background .15s ease;
+    }
+    .prod-img-zone.drag, .prod-img-zone:hover { border-color: #818CF8; background: #EEF2FF; }
+    .prod-img-preview {
+      width: 100%; max-height: 180px; object-fit: contain; border-radius: .85rem;
+      background: #0F172A08; margin-bottom: .65rem;
+    }
+    .prod-thumb {
+      width: 40px; height: 40px; border-radius: .55rem; object-fit: cover;
+      border: 1px solid #E2E8F0; background: #F1F5F9; flex-shrink: 0;
+    }
+    .prod-thumb-ph {
+      width: 40px; height: 40px; border-radius: .55rem; border: 1px dashed #CBD5E1;
+      background: #F8FAFC; display: grid; place-items: center; color: #94A3B8; flex-shrink: 0;
+    }
+    .prod-toolbar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .prod-export { position: relative; }
+    .prod-export .menu {
+      position: absolute; right: 0; top: calc(100% + 4px); z-index: 20;
+      background: #fff; border: 1px solid #E2E8F0; border-radius: .75rem;
+      box-shadow: 0 12px 28px rgba(15,23,42,.12); min-width: 180px; padding: .35rem;
+    }
+    .prod-export .menu button {
+      display: flex; align-items: center; gap: .45rem; width: 100%;
+      border: 0; background: transparent; padding: .45rem .65rem; border-radius: .55rem;
+      font-size: .85rem; color: #334155; text-align: left;
+    }
+    .prod-export .menu button:hover { background: #F1F5F9; }
   `],
   template: `
   <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
@@ -395,40 +463,81 @@ export class AdminDashboardComponent implements OnInit {
   <div class="modal d-block ins-modal-backdrop" *ngIf="form">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable ins-modal"><div class="modal-content">
       <div class="modal-header">
-        <div>
+        <div class="min-w-0">
           <div class="fs-8 text-uppercase text-muted fw-bold" style="letter-spacing:.08em">Scheda attivita'</div>
-          <h5 class="modal-title mb-0">{{ form.name || 'Modifica' }}</h5>
-          <div class="fs-8 text-muted" *ngIf="form.status">{{ form.status }} · piano {{ form.plan || '—' }}</div>
+          <h5 class="modal-title mb-0 text-truncate">{{ form.name || 'Modifica' }}</h5>
+          <div class="biz-modal-meta" *ngIf="form.status || form.plan">
+            <span class="badge-status" [ngClass]="form.status" *ngIf="form.status">{{ statusLabels[form.status] || form.status }}</span>
+            <span class="badge text-bg-light border" *ngIf="form.plan">Piano {{ form.plan }}</span>
+            <span class="badge text-bg-success" *ngIf="form.is_verified">Verificata</span>
+          </div>
         </div>
         <button class="btn-close" type="button" (click)="closeEdit()"></button>
       </div>
       <div class="modal-body">
         <ins-spinner *ngIf="detailLoading"></ins-spinner>
         <ng-container *ngIf="!detailLoading">
-          <div class="sheet-tabs">
-            <button type="button" *ngFor="let t of visibleTabs" [class.active]="tab === t.k" (click)="setBizTab(t.k)">{{ t.l }}</button>
-          </div>
+          <ul class="nav sheet-tabs" role="tablist">
+            <li class="nav-item" *ngFor="let t of visibleTabs; trackBy: trackBizTab">
+              <button type="button" class="nav-link" role="tab" [class.active]="tab === t.k" [attr.aria-selected]="tab === t.k" (click)="setBizTab(t.k)">{{ t.l }}</button>
+            </li>
+          </ul>
 
           <!-- Profilo -->
-          <form *ngIf="tab === 'profilo'" (ngSubmit)="saveProfilo()" class="row g-3">
-            <div class="col-12"><h2 class="section-title mb-0">Anagrafica</h2></div>
-            <div class="col-md-6"><label class="form-label">Nome attivita' *</label><input class="form-control" name="name" [(ngModel)]="form.name" [class.is-invalid]="err['name']" required maxlength="191" placeholder="es. Trattoria da Mario"><div class="invalid-feedback">{{ err['name'] }}</div></div>
-            <div class="col-md-6"><label class="form-label">Nome titolare</label><input class="form-control" name="owner" [(ngModel)]="ownerName" maxlength="191" placeholder="Mario Rossi"></div>
-            <div class="col-md-4"><label class="form-label">Partita IVA</label><input class="form-control" name="vat" [(ngModel)]="fis.vat_number" [class.is-invalid]="err['vat_number']" placeholder="IT01234567890"><div class="invalid-feedback">{{ err['vat_number'] }}</div></div>
-            <div class="col-md-4"><label class="form-label">Ragione sociale</label><input class="form-control" name="ln" [(ngModel)]="fis.legal_name" placeholder="es. Rossi Srl"></div>
-            <div class="col-md-4"><label class="form-label">Anno di fondazione</label><input type="number" class="form-control" name="fy" [(ngModel)]="form.founded_year" [class.is-invalid]="err['founded_year']" placeholder="2010"><div class="invalid-feedback">{{ err['founded_year'] }}</div></div>
-            <div class="col-md-4"><label class="form-label">Telefono</label><input class="form-control" name="phone" [(ngModel)]="contactForm.phone" placeholder="+39 ..."></div>
-            <div class="col-md-4"><label class="form-label">Email</label><input type="email" class="form-control" name="email" [(ngModel)]="contactForm.email" placeholder="info@azienda.it"></div>
-            <div class="col-md-4"><label class="form-label">PEC</label><input type="email" class="form-control" name="pec" [(ngModel)]="contactForm.pec" [class.is-invalid]="err['pec_email']" placeholder="azienda@pec.it"><div class="invalid-feedback">{{ err['pec_email'] }}</div></div>
-            <div class="col-12"><label class="form-label">Descrizione breve <span class="text-muted fs-7">({{ (form.short_description || '').length }}/300)</span></label><input class="form-control" name="sd" [(ngModel)]="form.short_description" maxlength="300" placeholder="Una riga che compare nei risultati di ricerca"></div>
-            <div class="col-12"><label class="form-label">Descrizione completa</label>
-              <ins-rich-editor name="d" [(ngModel)]="form.description" output="plain" size="lg" placeholder="Racconta l'attivita', i servizi, la storia..."></ins-rich-editor>
+          <form *ngIf="tab === 'profilo'" (ngSubmit)="saveProfilo()">
+            <div class="sheet-card">
+              <h2 class="section-title">Anagrafica</h2>
+              <div class="row g-2">
+                <div class="col-md-6"><label class="form-label">Nome attivita' *</label><input class="form-control" name="name" [(ngModel)]="form.name" [class.is-invalid]="err['name']" required maxlength="191" placeholder="es. Trattoria da Mario"><div class="invalid-feedback">{{ err['name'] }}</div></div>
+                <div class="col-md-6">
+                  <label class="form-label">Slug URL *</label>
+                  <input class="form-control font-monospace" name="slug_profile" [(ngModel)]="form.slug" [class.is-invalid]="err['slug']" required maxlength="180" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="es. pizzeria-da-mario-siracusa" (ngModelChange)="onSlugInput($event)">
+                  <div class="invalid-feedback">{{ err['slug'] || 'Usa solo lettere minuscole, numeri e trattini' }}</div>
+                  <div class="form-text fs-8">Anteprima: <code>{{ slugPreviewPath }}</code></div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Titolare (account)</label>
+                  <div class="owner-pick">
+                    <div class="owner-selected mb-2" *ngIf="ownerUserId && ownerLabel">
+                      <div class="meta">
+                        <div class="name">{{ ownerLabel }}</div>
+                        <div class="email" *ngIf="ownerEmail">{{ ownerEmail }}</div>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearOwner()" title="Rimuovi titolare">Rimuovi</button>
+                    </div>
+                    <div class="ins-input-icon"><span class="ico"><lucide-icon name="user" [size]="15"></lucide-icon></span>
+                      <input class="form-control" name="owner_user_q" [(ngModel)]="ownerUserQ" (ngModelChange)="searchOwnerUsers($event)"
+                        [placeholder]="ownerUserId ? 'Cambia titolare (solo ruolo user)...' : 'Cerca utente (solo ruolo user)...'"
+                        autocomplete="off" [class.is-invalid]="err['owner_user_id']">
+                    </div>
+                    <div class="list-group position-absolute w-100 shadow-sm" style="z-index:6" *ngIf="ownerUserResults.length">
+                      <button type="button" class="list-group-item list-group-item-action fs-7" *ngFor="let u of ownerUserResults" (click)="pickOwnerUser(u)">
+                        <strong>{{ u.first_name }} {{ u.last_name }}</strong>
+                        <span class="text-muted"> — {{ u.email }}</span>
+                      </button>
+                    </div>
+                    <div class="invalid-feedback d-block" *ngIf="err['owner_user_id']">{{ err['owner_user_id'] }}</div>
+                    <div class="fs-8 text-muted mt-1">Assegna l'account che gestira' l'attivita' dall'area riservata.</div>
+                  </div>
+                </div>
+                <div class="col-md-6"><label class="form-label">Nome titolare (pubblico)</label><input class="form-control" name="owner" [(ngModel)]="ownerName" maxlength="191" placeholder="Mario Rossi"><div class="fs-8 text-muted mt-1">Etichetta testuale opzionale; se vuota viene presa dal nome utente.</div></div>
+                <div class="col-md-4"><label class="form-label">Partita IVA</label><input class="form-control" name="vat" [(ngModel)]="fis.vat_number" [class.is-invalid]="err['vat_number']" placeholder="IT01234567890"><div class="invalid-feedback">{{ err['vat_number'] }}</div></div>
+                <div class="col-md-4"><label class="form-label">Ragione sociale</label><input class="form-control" name="ln" [(ngModel)]="fis.legal_name" placeholder="es. Rossi Srl"></div>
+                <div class="col-md-4"><label class="form-label">Anno di fondazione</label><input type="number" class="form-control" name="fy" [(ngModel)]="form.founded_year" [class.is-invalid]="err['founded_year']" placeholder="2010"><div class="invalid-feedback">{{ err['founded_year'] }}</div></div>
+                <div class="col-md-4"><label class="form-label">Telefono</label><input class="form-control" name="phone" [(ngModel)]="contactForm.phone" placeholder="+39 ..."></div>
+                <div class="col-md-4"><label class="form-label">Email</label><input type="email" class="form-control" name="email" [(ngModel)]="contactForm.email" placeholder="info@azienda.it"></div>
+                <div class="col-md-4"><label class="form-label">PEC</label><input type="email" class="form-control" name="pec" [(ngModel)]="contactForm.pec" [class.is-invalid]="err['pec_email']" placeholder="azienda@pec.it"><div class="invalid-feedback">{{ err['pec_email'] }}</div></div>
+                <div class="col-12"><label class="form-label">Descrizione breve <span class="text-muted fs-7">({{ (form.short_description || '').length }}/300)</span></label><input class="form-control" name="sd" [(ngModel)]="form.short_description" maxlength="300" placeholder="Una riga che compare nei risultati di ricerca"></div>
+                <div class="col-12"><label class="form-label">Descrizione completa</label>
+                  <ins-rich-editor name="d" [(ngModel)]="form.description" output="plain" size="lg" placeholder="Racconta l'attivita', i servizi, la storia..."></ins-rich-editor>
+                </div>
+                <div class="col-md-8"><label class="form-label">Tag (separati da virgola, max 20)</label><input class="form-control" name="tags" [(ngModel)]="tagsText" placeholder="es. pizza, asporto, gluten free"></div>
+                <div class="col-md-4"><label class="form-label">Google Place ID</label><input class="form-control" name="gpid" [(ngModel)]="googlePlaceId" maxlength="255" placeholder="ChIJ..."></div>
+              </div>
             </div>
-            <div class="col-md-8"><label class="form-label">Tag (separati da virgola, max 20)</label><input class="form-control" name="tags" [(ngModel)]="tagsText" placeholder="es. pizza, asporto, gluten free"></div>
-            <div class="col-md-4"><label class="form-label">Google Place ID</label><input class="form-control" name="gpid" [(ngModel)]="googlePlaceId" maxlength="255" placeholder="ChIJ..."></div>
 
-            <div class="col-12"><hr class="my-1"><h2 class="section-title mb-0">Mappa e sede</h2></div>
-            <div class="col-12">
+            <div class="sheet-card">
+              <h2 class="section-title">Mappa e sede</h2>
               <div class="map-box" *ngIf="primaryLoc; else noLoc">
                 <div class="fw-semibold mb-1">{{ primaryLoc.name || 'Sede principale' }}</div>
                 <div class="fs-7 text-muted mb-2">{{ primaryLoc.address_line }} {{ primaryLoc.street_number }}, {{ primaryLoc.postal_code }} {{ primaryLoc.municipality?.name }}</div>
@@ -443,67 +552,75 @@ export class AdminDashboardComponent implements OnInit {
               <ng-template #noLoc><div class="alert alert-light border mb-0">Nessuna sede principale registrata.</div></ng-template>
             </div>
 
-            <div class="col-12"><hr class="my-1"><h2 class="section-title mb-0">Categorie</h2></div>
-            <div class="col-md-6"><label class="form-label">Categoria principale</label>
-              <select class="form-select" [(ngModel)]="primaryRootId" name="proot" (ngModelChange)="onPrimaryRootChange($event)">
-                <option [ngValue]="null">— Seleziona —</option>
-                <option *ngFor="let c of rootCats" [ngValue]="c.id">{{ c.name }}</option>
-              </select>
-            </div>
-            <div class="col-md-6"><label class="form-label">Sottocategoria <span class="text-muted fs-7">(opzionale)</span></label>
-              <select class="form-select" [(ngModel)]="primaryChildId" name="pchild" [disabled]="!primaryRootId || !primaryChildren.length">
-                <option [ngValue]="null">— Nessuna / usa categoria padre —</option>
-                <option *ngFor="let c of primaryChildren" [ngValue]="c.id">{{ c.name }}</option>
-              </select>
+            <div class="sheet-card">
+              <h2 class="section-title">Categorie</h2>
+              <div class="row g-2">
+                <div class="col-md-6"><label class="form-label">Categoria principale</label>
+                  <select class="form-select" [(ngModel)]="primaryRootId" name="proot" [ngModelOptions]="{standalone: true}"
+                    [compareWith]="compareCatId" (ngModelChange)="onPrimaryRootChange($event)">
+                    <option [ngValue]="null">— Seleziona —</option>
+                    <option *ngFor="let c of rootCats; trackBy: trackCatId" [ngValue]="c.id">{{ c.name }}</option>
+                  </select>
+                </div>
+                <div class="col-md-6"><label class="form-label">Sottocategoria <span class="text-muted fs-7">(opzionale)</span></label>
+                  <select class="form-select" [(ngModel)]="primaryChildId" name="pchild" [ngModelOptions]="{standalone: true}"
+                    [compareWith]="compareCatId" [disabled]="!primaryRootId || !primaryChildren.length">
+                    <option [ngValue]="null">— Nessuna / usa categoria padre —</option>
+                    <option *ngFor="let c of primaryChildren; trackBy: trackCatId" [ngValue]="c.id">{{ c.name }}</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
-            <div class="col-12"><button class="btn btn-primary" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva profilo</button></div>
+            <div class="sheet-card mb-3">
+              <h2 class="section-title">Logo e copertina</h2>
+              <p class="text-muted fs-7 mb-2">Immagini brand della scheda pubblica (JPG, PNG o WEBP).</p>
+              <div class="row g-3">
+                <div class="col-lg-5">
+                  <div class="brand-preview">
+                    <div class="cover" [style.background-image]="logoCover.cover_url ? 'url(' + logoCover.cover_url + ')' : null">
+                      <div class="logo" [style.background-image]="logoCover.logo_url ? 'url(' + logoCover.logo_url + ')' : null"></div>
+                    </div>
+                    <div class="body d-flex flex-wrap gap-2 align-items-center">
+                      <span class="badge text-bg-primary" *ngIf="logoCover.logo_media_id">Logo #{{ logoCover.logo_media_id }}</span>
+                      <span class="badge text-bg-warning" *ngIf="logoCover.cover_media_id">Copertina #{{ logoCover.cover_media_id }}</span>
+                      <span class="text-muted fs-7" *ngIf="!logoCover.logo_media_id && !logoCover.cover_media_id">Nessuna immagine brand</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-lg-7">
+                  <div class="row g-3">
+                    <div class="col-sm-6">
+                      <label class="form-label">Logo</label>
+                      <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'logo')" [disabled]="brandBusy">
+                      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" *ngIf="logoCover.logo_url" (click)="clearBrand('logo_media_id')" [disabled]="brandBusy">Rimuovi logo</button>
+                    </div>
+                    <div class="col-sm-6">
+                      <label class="form-label">Copertina</label>
+                      <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'cover')" [disabled]="brandBusy">
+                      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" *ngIf="logoCover.cover_url" (click)="clearBrand('cover_media_id')" [disabled]="brandBusy">Rimuovi copertina</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva profilo</button>
           </form>
 
           <!-- Foto e video -->
           <div *ngIf="tab === 'media'">
-            <div class="row g-3 mb-4">
-              <div class="col-12">
-                <h2 class="section-title mb-0">Logo e copertina</h2>
-                <p class="text-muted fs-7 mb-0">Carica o rimuovi le immagini brand della scheda.</p>
-              </div>
-              <div class="col-lg-5">
-                <div class="brand-preview">
-                  <div class="cover" [style.background-image]="logoCover.cover_url ? 'url(' + logoCover.cover_url + ')' : null">
-                    <div class="logo" [style.background-image]="logoCover.logo_url ? 'url(' + logoCover.logo_url + ')' : null"></div>
-                  </div>
-                  <div class="body d-flex flex-wrap gap-2 align-items-center">
-                    <span class="badge text-bg-primary" *ngIf="logoCover.logo_media_id">Logo #{{ logoCover.logo_media_id }}</span>
-                    <span class="badge text-bg-warning" *ngIf="logoCover.cover_media_id">Copertina #{{ logoCover.cover_media_id }}</span>
-                    <span class="text-muted fs-7" *ngIf="!logoCover.logo_media_id && !logoCover.cover_media_id">Nessuna immagine brand</span>
-                  </div>
-                </div>
-              </div>
-              <div class="col-lg-7">
-                <div class="row g-3">
-                  <div class="col-sm-6">
-                    <label class="form-label">Logo</label>
-                    <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'logo')" [disabled]="brandBusy">
-                    <button type="button" class="btn btn-sm btn-outline-secondary mt-2" *ngIf="logoCover.logo_url" (click)="clearBrand('logo_media_id')" [disabled]="brandBusy">Rimuovi logo</button>
-                  </div>
-                  <div class="col-sm-6">
-                    <label class="form-label">Copertina</label>
-                    <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'cover')" [disabled]="brandBusy">
-                    <button type="button" class="btn btn-sm btn-outline-secondary mt-2" *ngIf="logoCover.cover_url" (click)="clearBrand('cover_media_id')" [disabled]="brandBusy">Rimuovi copertina</button>
-                  </div>
-                  <div class="col-sm-6">
-                    <label class="form-label">Foto galleria</label>
-                    <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'gallery')" [disabled]="brandBusy">
-                    <div class="form-text">Le foto vengono mostrate nella galleria pubblica.</div>
-                  </div>
-                </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label">Aggiungi foto galleria</label>
+                <input type="file" class="form-control" accept="image/jpeg,image/png,image/webp" (change)="uploadBrand($event, 'gallery')" [disabled]="brandBusy">
+                <div class="form-text">Le foto vengono mostrate nella galleria pubblica. Logo e copertina si gestiscono nel tab Profilo.</div>
               </div>
             </div>
-            <hr class="my-2">
             <h2 class="section-title mb-1">Galleria</h2>
-            <p class="text-muted fs-7 mb-3">Anteprima media caricati sulla scheda.</p>
-            <div class="row g-3" *ngIf="media?.length">
-              <div class="col-6 col-md-4 col-xl-3" *ngFor="let m of media">
+            <p class="text-muted fs-7 mb-3">Foto e video della galleria pubblica (logo e copertina sono nel tab Profilo).</p>
+            <div class="row g-3" *ngIf="galleryMedia.length">
+              <div class="col-6 col-md-4 col-xl-3" *ngFor="let m of galleryMedia">
                 <div class="media-thumb">
                   <img *ngIf="m.kind === 'image'" [src]="m.url" [alt]="m.alt_text || ''">
                   <div *ngIf="m.kind !== 'image'" class="text-muted fs-7 text-center p-2"><lucide-icon name="clapperboard" [size]="28"></lucide-icon><div>{{ m.embed_provider || 'Video' }}</div></div>
@@ -511,7 +628,7 @@ export class AdminDashboardComponent implements OnInit {
                 <div class="fs-7 text-muted mt-1 text-truncate">{{ m.collection }} · {{ m.alt_text || m.caption || '—' }}</div>
               </div>
             </div>
-            <ins-empty *ngIf="!media?.length" icon="images" title="Nessun media" text="Nessuna foto o video caricati."></ins-empty>
+            <ins-empty *ngIf="!galleryMedia.length" icon="images" title="Nessuna foto in galleria" text="Carica le foto della galleria da qui. Logo e copertina sono nel tab Profilo."></ins-empty>
           </div>
 
           <!-- Messaggi -->
@@ -660,32 +777,129 @@ export class AdminDashboardComponent implements OnInit {
           </div>
 
           <!-- Catalogo -->
-          <div *ngIf="tab === 'catalogo'" class="row g-3">
-            <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="adm-ec-en" [(ngModel)]="ecommerce.enabled" name="ecen"><label class="form-check-label fw-semibold" for="adm-ec-en">Catalogo prodotti abilitato</label></div></div>
-            <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="adm-ec-cart" [(ngModel)]="ecommerce.cart_enabled" name="eccart" [disabled]="!ecommerce.enabled"><label class="form-check-label fw-semibold" for="adm-ec-cart">Carrello / acquisto online</label></div></div>
-            <div class="col-12"><button type="button" class="btn btn-primary" (click)="saveEcommerce()" [disabled]="busy">Salva impostazioni</button></div>
-            <div class="col-12">
-              <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="section-title mb-0">Prodotti</h2><button type="button" class="btn btn-sm btn-primary" (click)="editAdminProduct()"><lucide-icon name="plus" [size]="14"></lucide-icon> Nuovo prodotto</button></div>
-              <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Nome</th><th>SKU</th><th>Prezzo</th><th>Disponibilita'</th><th>Stato</th><th></th></tr></thead>
-                <tbody>
-                  <tr *ngFor="let p of products">
-                    <td>{{ p.name }}<div class="fs-8 text-muted text-truncate" style="max-width:280px">{{ p.description }}</div></td><td>{{ p.sku || '—' }}</td>
-                    <td>{{ p.price != null ? (p.price | number:'1.2-2') + ' ' + (p.currency || 'EUR') : '—' }}</td>
-                    <td>{{ productAvailabilityLabel(p.availability) }}</td><td><span class="badge" [class.text-bg-success]="p.is_active" [class.text-bg-secondary]="!p.is_active">{{ p.is_active ? 'Attivo' : 'Off' }}</span></td>
-                    <td class="text-end text-nowrap"><button type="button" class="btn btn-sm btn-link" (click)="editAdminProduct(p)"><lucide-icon name="pencil" [size]="14"></lucide-icon></button><button type="button" class="btn btn-sm btn-link text-danger" (click)="removeAdminProduct(p)"><lucide-icon name="trash-2" [size]="14"></lucide-icon></button></td>
-                  </tr>
-                </tbody>
-              </table></div>
+          <div *ngIf="tab === 'catalogo'">
+            <div class="sheet-card">
+              <h2 class="section-title">Catalogo prodotti</h2>
+              <p class="fs-7 text-muted mb-2">Aggiungi, modifica o elimina i prodotti della scheda. Le impostazioni e-commerce controllano la visibilita' pubblica del catalogo e del carrello.</p>
+              <div class="row g-2 align-items-center">
+                <div class="col-md-5"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="adm-ec-en" [(ngModel)]="ecommerce.enabled" name="ecen"><label class="form-check-label fw-semibold" for="adm-ec-en">Catalogo prodotti abilitato</label></div></div>
+                <div class="col-md-5"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="adm-ec-cart" [(ngModel)]="ecommerce.cart_enabled" name="eccart" [disabled]="!ecommerce.enabled"><label class="form-check-label fw-semibold" for="adm-ec-cart">Carrello / acquisto online</label></div></div>
+                <div class="col-md-2 text-md-end"><button type="button" class="btn btn-outline-primary btn-sm" (click)="saveEcommerce()" [disabled]="busy"><lucide-icon name="save" [size]="14"></lucide-icon> Salva</button></div>
+              </div>
             </div>
-            <ins-empty *ngIf="!products?.length" icon="package" title="Nessun prodotto" text="Il catalogo non contiene articoli. Clicca Nuovo prodotto per aggiungerne uno."></ins-empty>
-            <div class="col-12" *ngIf="adminProductForm"><div class="event-form"><h3 class="section-title">{{ adminProductForm.id ? 'Modifica prodotto' : 'Nuovo prodotto' }}</h3><div class="row g-2">
-              <div class="col-md-8"><label class="form-label">Nome *</label><input class="form-control" [(ngModel)]="adminProductForm.name"></div><div class="col-md-4 form-check form-switch pt-4 ps-5"><input class="form-check-input" type="checkbox" [(ngModel)]="adminProductForm.is_active"><label class="form-check-label">Visibile</label></div>
-              <div class="col-12"><label class="form-label">Descrizione</label><textarea class="form-control" rows="2" [(ngModel)]="adminProductForm.description"></textarea></div>
-              <div class="col-md-3"><label class="form-label">Prezzo</label><input type="number" step="0.01" class="form-control" [(ngModel)]="adminProductForm.price"></div><div class="col-md-3"><label class="form-label">Prezzo scontato</label><input type="number" step="0.01" class="form-control" [(ngModel)]="adminProductForm.sale_price"></div><div class="col-md-3"><label class="form-label">SKU</label><input class="form-control" [(ngModel)]="adminProductForm.sku"></div><div class="col-md-3"><label class="form-label">Marca</label><input class="form-control" [(ngModel)]="adminProductForm.brand"></div>
-              <div class="col-md-4"><label class="form-label">Disponibilita'</label><select class="form-select" [(ngModel)]="adminProductForm.availability"><option value="in_stock">Disponibile</option><option value="out_of_stock">Esaurito</option><option value="on_request">Su richiesta</option><option value="preorder">Preordine</option></select></div><div class="col-md-4"><label class="form-label">Immagine</label><select class="form-select" [(ngModel)]="adminProductForm.media_id"><option [ngValue]="null">Nessuna</option><option *ngFor="let m of media" [ngValue]="m.id" [disabled]="m.kind !== 'image'">{{ m.alt_text || m.original_name }} (#{{ m.id }})</option></select></div>
-              <div class="col-12"><button type="button" class="btn btn-primary btn-sm me-2" (click)="saveAdminProduct()" [disabled]="busy">Salva prodotto</button><button type="button" class="btn btn-light btn-sm" (click)="adminProductForm = null">Annulla</button></div>
-            </div></div></div>
+            <div class="sheet-card mb-0">
+              <div class="sheet-card-head">
+                <h2 class="section-title">Prodotti <span class="fs-7 text-muted fw-normal">({{ products.length }})</span></h2>
+                <div class="prod-toolbar">
+                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="downloadProductModel()" [disabled]="prodImportBusy" title="Scarica template Excel per l'import">
+                    <lucide-icon name="file-spreadsheet" [size]="14"></lucide-icon> Scarica template Excel
+                  </button>
+                  <label class="btn btn-sm btn-outline-secondary mb-0" [class.disabled]="prodImportBusy">
+                    <lucide-icon name="upload" [size]="14"></lucide-icon>
+                    {{ prodImportBusy ? 'Import...' : 'Importa file' }}
+                    <input type="file" hidden accept=".csv,.xls,.xlsx,.pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf" (change)="onAdminImportProducts($event)" [disabled]="prodImportBusy">
+                  </label>
+                  <div class="prod-export">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="prodExportOpen = !prodExportOpen" [disabled]="!products?.length">
+                      <lucide-icon name="download" [size]="14"></lucide-icon> Esporta
+                    </button>
+                    <div class="menu" *ngIf="prodExportOpen" (mouseleave)="prodExportOpen = false">
+                      <button type="button" (click)="exportAdminProducts('csv')"><lucide-icon name="file-spreadsheet" [size]="14"></lucide-icon> CSV</button>
+                      <button type="button" (click)="exportAdminProducts('xls')"><lucide-icon name="file-spreadsheet" [size]="14"></lucide-icon> Excel (.xls)</button>
+                      <button type="button" (click)="exportAdminProducts('xlsx')"><lucide-icon name="file-spreadsheet" [size]="14"></lucide-icon> Excel (.xlsx)</button>
+                      <button type="button" (click)="exportAdminProducts('pdf')"><lucide-icon name="file-text" [size]="14"></lucide-icon> PDF</button>
+                      <button type="button" (click)="exportAdminProducts('print')"><lucide-icon name="printer" [size]="14"></lucide-icon> Stampa</button>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-primary" (click)="editAdminProduct()"><lucide-icon name="plus" [size]="14"></lucide-icon> Nuovo prodotto</button>
+                </div>
+              </div>
+              <div class="table-responsive border rounded-3 bg-white" *ngIf="products?.length">
+                <table class="table table-sm align-middle mb-0">
+                  <thead><tr><th style="width:52px"></th><th>Nome</th><th>SKU</th><th>Prezzo</th><th>Disponibilita'</th><th>Stato</th><th></th></tr></thead>
+                  <tbody>
+                    <tr *ngFor="let p of products">
+                      <td>
+                        <img *ngIf="p.media_url" class="prod-thumb" [src]="p.media_url" [alt]="p.name || ''">
+                        <div *ngIf="!p.media_url" class="prod-thumb-ph"><lucide-icon name="image" [size]="16"></lucide-icon></div>
+                      </td>
+                      <td>{{ p.name }}<div class="fs-8 text-muted text-truncate" style="max-width:280px">{{ p.description }}</div></td>
+                      <td>{{ p.sku || '—' }}</td>
+                      <td>{{ p.price != null ? (p.price | number:'1.2-2') + ' ' + (p.currency || 'EUR') : '—' }}</td>
+                      <td>{{ productAvailabilityLabel(p.availability) }}</td>
+                      <td><span class="badge" [class.text-bg-success]="p.is_active" [class.text-bg-secondary]="!p.is_active">{{ p.is_active ? 'Attivo' : 'Off' }}</span></td>
+                      <td class="text-end text-nowrap">
+                        <button type="button" class="btn-icon neutral" (click)="editAdminProduct(p)" title="Modifica"><lucide-icon name="pencil" [size]="14"></lucide-icon></button>
+                        <button type="button" class="btn-icon danger" (click)="removeAdminProduct(p)" title="Elimina"><lucide-icon name="trash-2" [size]="14"></lucide-icon></button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <ins-empty *ngIf="!products?.length && !adminProductForm" icon="package" title="Nessun prodotto" text="Clicca Nuovo prodotto per aggiungere il primo articolo al catalogo."></ins-empty>
+            </div>
+            <div class="mt-3" *ngIf="adminProductForm" id="admin-product-form">
+              <div class="prod-form">
+                <div class="prod-form-head">
+                  <div>
+                    <div class="eyebrow">Catalogo</div>
+                    <h3 class="section-title mb-0">{{ adminProductForm.id ? 'Modifica prodotto' : 'Nuovo prodotto' }}</h3>
+                  </div>
+                  <button type="button" class="btn-close" (click)="cancelAdminProduct()" aria-label="Chiudi"></button>
+                </div>
+                <div class="row g-2">
+                  <div class="col-lg-4">
+                    <label class="form-label">Foto prodotto</label>
+                    <div class="prod-img-zone" [class.drag]="prodImgDragging"
+                      (dragover)="onProdImgDragOver($event)" (dragleave)="prodImgDragging = false" (drop)="onProdImgDrop($event)">
+                      <img *ngIf="prodImgPreview" class="prod-img-preview" [src]="prodImgPreview" [alt]="adminProductForm.name || 'Anteprima'">
+                      <div *ngIf="!prodImgPreview" class="py-3 text-muted">
+                        <lucide-icon name="upload" [size]="26"></lucide-icon>
+                        <div class="fw-semibold mt-1">Trascina un'immagine qui</div>
+                        <div class="fs-8">JPG, PNG o WEBP · max 8 MB</div>
+                      </div>
+                      <div class="d-flex flex-wrap gap-2 justify-content-center">
+                        <label class="btn btn-sm btn-primary mb-0" [class.disabled]="prodImgBusy">
+                          <lucide-icon name="upload" [size]="14"></lucide-icon>
+                          {{ prodImgBusy ? 'Caricamento...' : (prodImgPreview ? 'Cambia foto' : 'Carica foto') }}
+                          <input type="file" hidden accept="image/jpeg,image/png,image/webp" (change)="uploadProductImage($event)" [disabled]="prodImgBusy">
+                        </label>
+                        <button type="button" class="btn btn-sm btn-outline-danger" *ngIf="prodImgPreview || adminProductForm.media_id" (click)="clearProductImage()" [disabled]="prodImgBusy">Rimuovi</button>
+                      </div>
+                    </div>
+                    <div class="form-text fs-8">Oppure scegli una foto gia' in galleria.</div>
+                    <label class="form-label mt-2">Dalla galleria</label>
+                    <select class="form-select" [(ngModel)]="adminProductForm.media_id" name="prod_media" (ngModelChange)="onProductMediaPick($event)">
+                      <option [ngValue]="null">Nessuna</option>
+                      <option *ngFor="let m of media" [ngValue]="m.id" [disabled]="m.kind !== 'image'">{{ m.alt_text || m.original_name }} (#{{ m.id }})</option>
+                    </select>
+                  </div>
+                  <div class="col-lg-8">
+                    <div class="row g-2">
+                      <div class="col-md-8"><label class="form-label">Nome *</label><input class="form-control" [(ngModel)]="adminProductForm.name" name="prod_name" maxlength="150" placeholder="es. Menu degustazione"></div>
+                      <div class="col-md-4 d-flex align-items-end"><div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" [(ngModel)]="adminProductForm.is_active" name="prod_active" id="prod_active"><label class="form-check-label fw-semibold" for="prod_active">Visibile</label></div></div>
+                      <div class="col-12"><label class="form-label">Descrizione</label><textarea class="form-control" rows="2" [(ngModel)]="adminProductForm.description" name="prod_desc" maxlength="3000"></textarea></div>
+                      <div class="col-md-3"><label class="form-label">Prezzo</label><input type="number" step="0.01" min="0" class="form-control" [(ngModel)]="adminProductForm.price" name="prod_price"></div>
+                      <div class="col-md-3"><label class="form-label">Prezzo scontato</label><input type="number" step="0.01" min="0" class="form-control" [(ngModel)]="adminProductForm.sale_price" name="prod_sale"></div>
+                      <div class="col-md-3"><label class="form-label">SKU</label><input class="form-control" [(ngModel)]="adminProductForm.sku" name="prod_sku" maxlength="64"></div>
+                      <div class="col-md-3"><label class="form-label">Marca</label><input class="form-control" [(ngModel)]="adminProductForm.brand" name="prod_brand" maxlength="100"></div>
+                      <div class="col-md-4"><label class="form-label">Disponibilita'</label>
+                        <select class="form-select" [(ngModel)]="adminProductForm.availability" name="prod_av">
+                          <option value="in_stock">Disponibile</option>
+                          <option value="out_of_stock">Esaurito</option>
+                          <option value="on_request">Su richiesta</option>
+                          <option value="preorder">Preordine</option>
+                        </select>
+                      </div>
+                      <div class="col-12 d-flex flex-wrap gap-2 pt-1">
+                        <button type="button" class="btn btn-primary btn-sm" (click)="saveAdminProduct()" [disabled]="busy || prodImgBusy"><lucide-icon name="save" [size]="14"></lucide-icon> Salva prodotto</button>
+                        <button type="button" class="btn btn-light btn-sm" (click)="cancelAdminProduct()">Annulla</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Pagamenti (dell'attivita') -->
@@ -812,46 +1026,52 @@ export class AdminDashboardComponent implements OnInit {
           </form>
 
           <!-- SEO -->
-          <form *ngIf="tab === 'seo'" (ngSubmit)="saveSeo()" class="row g-3">
-            <div class="col-12"><h2 class="section-title mb-0">URL scheda</h2></div>
-            <div class="col-md-8">
-              <label class="form-label">Slug *</label>
-              <input class="form-control font-monospace" name="slug" [(ngModel)]="form.slug" [class.is-invalid]="err['slug']" required maxlength="180" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="es. pizzeria-da-mario-siracusa" (ngModelChange)="onSlugInput($event)">
-              <div class="invalid-feedback">{{ err['slug'] || 'Usa solo lettere minuscole, numeri e trattini' }}</div>
-              <div class="form-text fs-8">Anteprima: <code>{{ slugPreviewPath }}</code></div>
-              <div class="form-text fs-8 text-muted">Cambiando lo slug viene creato un redirect 301 automatico dal vecchio URL.</div>
-            </div>
-            <div class="col-md-4 d-flex align-items-end">
-              <a class="btn btn-outline-secondary w-100" *ngIf="urlPath" [href]="urlPath" target="_blank" rel="noopener">Apri scheda</a>
-            </div>
-            <div class="col-12" *ngIf="bizRedirects?.length">
-              <div class="fs-8 text-uppercase text-muted fw-bold mb-2" style="letter-spacing:.06em">Redirect collegati</div>
-              <div class="table-responsive border rounded-3">
-                <table class="table table-sm align-middle mb-0">
-                  <thead><tr><th>Da</th><th>A</th><th>Codice</th><th></th></tr></thead>
-                  <tbody>
-                    <tr *ngFor="let r of bizRedirects">
-                      <td><code class="fs-8">{{ r.from_path }}</code></td>
-                      <td><code class="fs-8">{{ r.to_path }}</code></td>
-                      <td>{{ r.status_code }} <span class="badge bg-secondary" *ngIf="r.is_automatic">auto</span></td>
-                      <td class="text-muted fs-8">{{ r.hits || 0 }} hit</td>
-                    </tr>
-                  </tbody>
-                </table>
+          <form *ngIf="tab === 'seo'" (ngSubmit)="saveSeo()">
+            <div class="sheet-card">
+              <h2 class="section-title">URL scheda</h2>
+              <div class="row g-2">
+                <div class="col-md-8">
+                  <label class="form-label">Slug *</label>
+                  <input class="form-control font-monospace" name="slug" [(ngModel)]="form.slug" [class.is-invalid]="err['slug']" required maxlength="180" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="es. pizzeria-da-mario-siracusa" (ngModelChange)="onSlugInput($event)">
+                  <div class="invalid-feedback">{{ err['slug'] || 'Usa solo lettere minuscole, numeri e trattini' }}</div>
+                  <div class="form-text fs-8">Anteprima: <code>{{ slugPreviewPath }}</code></div>
+                  <div class="form-text fs-8 text-muted">Cambiando lo slug viene creato un redirect 301 automatico dal vecchio URL.</div>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                  <a class="btn btn-outline-secondary w-100" *ngIf="urlPath" [href]="urlPath" target="_blank" rel="noopener">Apri scheda</a>
+                </div>
+                <div class="col-12" *ngIf="bizRedirects?.length">
+                  <div class="fs-8 text-uppercase text-muted fw-bold mb-2" style="letter-spacing:.06em">Redirect collegati</div>
+                  <div class="table-responsive border rounded-3 bg-white">
+                    <table class="table table-sm align-middle mb-0">
+                      <thead><tr><th>Da</th><th>A</th><th>Codice</th><th></th></tr></thead>
+                      <tbody>
+                        <tr *ngFor="let r of bizRedirects">
+                          <td><code class="fs-8">{{ r.from_path }}</code></td>
+                          <td><code class="fs-8">{{ r.to_path }}</code></td>
+                          <td>{{ r.status_code }} <span class="badge bg-secondary" *ngIf="r.is_automatic">auto</span></td>
+                          <td class="text-muted fs-8">{{ r.hits || 0 }} hit</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="form-text fs-8">Gestione completa anche in <a routerLink="/admin/archivi/redirects">Redirect portale</a>.</div>
+                </div>
               </div>
-              <div class="form-text fs-8">Gestione completa anche in <a routerLink="/admin/archivi/redirects">Redirect portale</a>.</div>
             </div>
-            <div class="col-12"><hr class="my-1"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-              <h2 class="section-title mb-0">Anteprime e meta</h2>
-              <button type="button" class="btn btn-sm btn-outline-primary" (click)="autoFillSeo()"><lucide-icon name="wand-sparkles" [size]="14"></lucide-icon> Compila automatico</button>
-            </div></div>
+            <div class="sheet-card">
+              <div class="sheet-card-head">
+                <h2 class="section-title">Anteprime e meta</h2>
+                <button type="button" class="btn btn-sm btn-outline-primary" (click)="autoFillSeo()"><lucide-icon name="wand-sparkles" [size]="14"></lucide-icon> Compila automatico</button>
+              </div>
+              <div class="row g-3">
 
             <div class="col-12">
               <div class="fw-semibold mb-2">Foto social (cover / logo)</div>
               <div class="seo-photo-grid mb-1">
                 <div class="seo-photo-tile cover">
                   <img *ngIf="seoCoverUrl" [src]="seoCoverUrl" alt="Cover">
-                  <div class="ph" *ngIf="!seoCoverUrl">Nessuna cover<br><span class="fw-normal">Caricala dal tab Foto e video</span></div>
+                  <div class="ph" *ngIf="!seoCoverUrl">Nessuna cover<br><span class="fw-normal">Caricala dal tab Profilo</span></div>
                 </div>
                 <div class="seo-photo-tile logo">
                   <img *ngIf="logoCover.logo_url" [src]="logoCover.logo_url" alt="Logo" style="object-fit:contain;padding:.65rem;background:#fff">
@@ -905,8 +1125,10 @@ export class AdminDashboardComponent implements OnInit {
             <div class="col-12 mt-1"><div class="fw-bold text-uppercase fs-8 text-muted" style="letter-spacing:.08em">Twitter Card</div></div>
             <div class="col-md-6"><label class="form-label">Twitter titolo</label><input class="form-control" [(ngModel)]="seo.twitter_title" name="twt" maxlength="120" placeholder="Vuoto = OG / SEO"></div>
             <div class="col-md-6"><label class="form-label">Twitter description</label><textarea class="form-control" rows="2" [(ngModel)]="seo.twitter_description" name="twd" maxlength="300" placeholder="Vuoto = OG / meta description"></textarea></div>
+              </div>
+            </div>
 
-            <div class="col-12"><button class="btn btn-primary" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva SEO</button></div>
+            <button class="btn btn-primary" [disabled]="busy"><lucide-icon name="save" [size]="16"></lucide-icon> Salva SEO</button>
           </form>
 
           <!-- Team (read-only) -->
@@ -918,7 +1140,7 @@ export class AdminDashboardComponent implements OnInit {
                 <tr *ngFor="let m of members">
                   <td>{{ m.first_name }} {{ m.last_name }}</td>
                   <td>{{ m.email }}</td>
-                  <td>#{{ m.role_id }}</td>
+                  <td>{{ memberRoleLabel(m) }}</td>
                 </tr>
               </tbody>
             </table></div>
@@ -975,6 +1197,12 @@ export class AdminBusinessesComponent implements OnInit {
   logoCover = { logo_url: null as string | null, cover_url: null as string | null, logo_media_id: null as number | null, cover_media_id: null as number | null };
   brandBusy = false;
   ownerName = ''; googlePlaceId = '';
+  ownerUserId: number | null = null;
+  ownerLabel = '';
+  ownerEmail = '';
+  ownerUserQ = '';
+  ownerUserResults: any[] = [];
+  private ownerUserTimer: any;
   bookings = { enabled: false, mode: 'request', external_url: '', intro: '', confirm_message: '' };
   adminBookings: any[] = [];
   bookingsLoading = false;
@@ -988,6 +1216,12 @@ export class AdminBusinessesComponent implements OnInit {
   messages: any[] = []; messageStatus = ''; messagesLoading = false;
   ecommerce = { enabled: false, cart_enabled: false };
   adminProductForm: any = null;
+  prodImgBusy = false;
+  prodImgDragging = false;
+  prodImgPreview = '';
+  prodImportBusy = false;
+  prodExportOpen = false;
+  private prodImgObjectUrl = '';
   payments = {
     stripe_enabled: false,
     stripe_publishable_key: '',
@@ -1008,7 +1242,7 @@ export class AdminBusinessesComponent implements OnInit {
   catTree: any[] = []; rootCats: any[] = []; flatCats: any[] = [];
   primaryRootId: number | null = null; primaryChildId: number | null = null;
 
-  private readonly statusLabels: Record<string, string> = {
+  readonly statusLabels: Record<string, string> = {
     published: 'Pubblicata', pending_review: 'In revisione', draft: 'Bozza', suspended: 'Sospesa', rejected: 'Respinta',
   };
 
@@ -1048,20 +1282,36 @@ export class AdminBusinessesComponent implements OnInit {
     ];
   }
 
+  private tabsCache: { k: string; l: string }[] = [];
+  private tabsSig = '';
   get visibleTabs() {
-    const extra: { k: string; l: string }[] = [];
-    if (this.members?.length) { extra.push({ k: 'team', l: 'Team' }); }
-    if (this.websites?.length) { extra.push({ k: 'siti', l: 'Siti' }); }
-    return [...this.baseTabs, ...extra];
+    const sig = `${this.members?.length || 0}:${this.websites?.length || 0}`;
+    if (sig !== this.tabsSig) {
+      this.tabsSig = sig;
+      const extra: { k: string; l: string }[] = [];
+      if (this.members?.length) { extra.push({ k: 'team', l: 'Team' }); }
+      if (this.websites?.length) { extra.push({ k: 'siti', l: 'Siti' }); }
+      this.tabsCache = [...this.baseTabs, ...extra];
+    }
+    return this.tabsCache;
   }
+  trackBizTab = (_: number, t: { k: string }) => t.k;
   get primaryChildren(): any[] {
-    if (!this.primaryRootId) { return []; }
-    const root = this.catTree.find((c: any) => c.id === this.primaryRootId);
+    if (this.primaryRootId == null) { return []; }
+    const root = this.catTree.find((c: any) => Number(c.id) === Number(this.primaryRootId));
     return root?.children || [];
   }
   get effectivePrimaryId(): number | null {
-    return this.primaryChildId || this.primaryRootId;
+    const id = this.primaryChildId ?? this.primaryRootId;
+    return id == null || !Number.isFinite(Number(id)) ? null : Number(id);
   }
+  /** Confronto ID categoria per i select (evita mismatch number/string). */
+  compareCatId = (a: any, b: any): boolean => {
+    if (a == null && b == null) { return true; }
+    if (a == null || b == null) { return false; }
+    return Number(a) === Number(b);
+  };
+  trackCatId = (_: number, c: any) => Number(c?.id);
   get slugPreviewPath(): string {
     const slug = (this.form?.slug || '').trim() || '…';
     return `/attivita/${this.primaryCatSlug || 'attivita'}/${slug}`;
@@ -1075,6 +1325,10 @@ export class AdminBusinessesComponent implements OnInit {
   }
   get seoCoverUrl(): string | null {
     return this.logoCover?.cover_url || this.logoCover?.logo_url || null;
+  }
+  /** Media galleria/video (esclude logo e copertina, gestiti nel tab Profilo). */
+  get galleryMedia(): any[] {
+    return (this.media || []).filter((m: any) => !['logo', 'cover'].includes(String(m?.collection || '')));
   }
   get seoCoverBg(): string | null {
     const url = this.seoCoverUrl;
@@ -1112,18 +1366,19 @@ export class AdminBusinessesComponent implements OnInit {
   autoFillSeo() {
     if (!this.form) { return; }
     const name = String(this.form.name || 'Attivita').trim();
-    const title = name.slice(0, 70);
-    const description = String(this.form.short_description || this.form.description || `Scopri ${name}, contatti, servizi, orari e informazioni utili.`).trim().slice(0, 170);
-    this.seo.seo_title = this.seo.seo_title || title;
-    this.seo.seo_description = this.seo.seo_description || description;
-    this.seo.og_title = this.seo.og_title || this.seo.seo_title || title;
-    this.seo.og_description = this.seo.og_description || this.seo.seo_description || description;
-    this.seo.twitter_title = this.seo.twitter_title || this.seo.og_title || title;
-    this.seo.twitter_description = this.seo.twitter_description || this.seo.og_description || description;
-    if (!String(this.keywordsText || '').trim()) {
-      const tags = String(this.tagsText || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 5);
-      this.keywordsText = [this.form.name, ...tags].filter(Boolean).join('\n');
-    }
+    const city = String(this.form.primary_location?.city || this.form.city || '').trim();
+    const cat = String(this.form.primary_category?.name || '').trim();
+    const title = [name, cat, city ? `a ${city}` : ''].filter(Boolean).join(' — ').slice(0, 70);
+    const description = String(this.form.short_description || this.form.description || `Scopri ${name}${city ? ` a ${city}` : ''}: contatti, servizi, orari e informazioni utili.`).replace(/\s+/g, ' ').trim().slice(0, 170);
+    // Sovrascrive i campi generabili: il pulsante deve sempre produrre un risultato visibile.
+    this.seo.seo_title = title;
+    this.seo.seo_description = description;
+    this.seo.og_title = title;
+    this.seo.og_description = description;
+    this.seo.twitter_title = title;
+    this.seo.twitter_description = description;
+    const tags = String(this.tagsText || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 5);
+    this.keywordsText = [name, cat, city, ...tags].filter(Boolean).join('\n');
     this.toast.ok('Campi SEO compilati: controlla e salva');
   }
 
@@ -1241,6 +1496,8 @@ export class AdminBusinessesComponent implements OnInit {
     this.logoCover = { logo_url: null, cover_url: null, logo_media_id: null, cover_media_id: null };
     this.brandBusy = false;
     this.ownerName = ''; this.googlePlaceId = '';
+    this.ownerUserId = null; this.ownerLabel = ''; this.ownerEmail = '';
+    this.ownerUserQ = ''; this.ownerUserResults = [];
     this.bookings = { enabled: false, mode: 'request', external_url: '', intro: '', confirm_message: '' };
     this.adminBookings = [];
     this.bookingsLoading = false;
@@ -1249,7 +1506,7 @@ export class AdminBusinessesComponent implements OnInit {
     this.adminSelectedDay = null;
     this.adminCalendarCells = [];
     this.adminBookingForm = null;
-    this.adminProductForm = null;
+    this.cancelAdminProduct();
     this.messages = []; this.messageStatus = ''; this.messagesLoading = false;
     this.messaging = { enabled: false, intro: '', notify_email: '' };
     this.ecommerce = { enabled: false, cart_enabled: false };
@@ -1321,23 +1578,47 @@ export class AdminBusinessesComponent implements OnInit {
     const s = biz.settings || {};
     this.ownerName = s.owner_name || '';
     this.googlePlaceId = s.google_place_id || '';
+    const owner = biz.owner || (biz.members || []).find((m: any) => m.role === 'business_owner') || null;
+    this.ownerUserId = biz.owner_user_id ?? owner?.id ?? null;
+    this.ownerLabel = owner ? `${owner.first_name || ''} ${owner.last_name || ''}`.trim() : '';
+    this.ownerEmail = owner?.email || '';
+    this.ownerUserQ = '';
+    this.ownerUserResults = [];
     this.bookings = { ...this.bookings, ...(s.bookings || {}) };
     this.messaging = { ...this.messaging, ...(s.messaging || {}) };
     this.ecommerce = { ...this.ecommerce, ...(s.ecommerce || {}) };
     this.payments = { ...this.payments, ...(s.payments || {}), stripe_secret_key: '' };
 
-    this.catTree = cats || [];
+    this.catTree = this.normalizeCatTree(cats || []);
     this.rootCats = this.catTree.slice();
     const flat: any[] = [];
     const walk = (l: any[]) => l.forEach(c => { flat.push(c); walk(c.children || []); });
     walk(this.catTree);
     this.flatCats = flat;
-    const secondary = (biz.categories || []).filter((c: any) => !c.is_primary).map((c: any) => c.id);
+    const secondary = (biz.categories || [])
+      .filter((c: any) => !c.is_primary)
+      .map((c: any) => Number(c.id))
+      .filter((id: number) => Number.isFinite(id));
     this.lastSecondaryIds = secondary;
+    const primaryRaw = (biz.categories || []).find((c: any) => !!c.is_primary)
+      || (biz.categories || [])[0]
+      || null;
     this.applyPrimaryFromIds(
-      biz.categories?.find((c: any) => c.is_primary)?.id ?? null,
+      primaryRaw ? Number(primaryRaw.id) : null,
       secondary,
+      primaryRaw,
     );
+  }
+
+  /** Albero categorie con id/parent_id sempre number (select ngModel stabile). */
+  private normalizeCatTree(cats: any[]): any[] {
+    return (cats || []).map((c: any) => ({
+      ...c,
+      id: Number(c.id),
+      parent_id: c.parent_id == null || c.parent_id === '' ? null : Number(c.parent_id),
+      depth: Number(c.depth ?? 0),
+      children: this.normalizeCatTree(c.children || []),
+    })).filter((c: any) => Number.isFinite(c.id));
   }
 
   private pickContact(type: string): string {
@@ -1345,20 +1626,34 @@ export class AdminBusinessesComponent implements OnInit {
     return (items.find((c: any) => c.is_primary) || items[0])?.value || '';
   }
 
-  private applyPrimaryFromIds(primaryId: number | null, _secondary: number[]) {
-    if (!primaryId) { this.primaryRootId = null; this.primaryChildId = null; return; }
-    const cat = this.flatCats.find(c => c.id === primaryId);
-    if (!cat) { this.primaryRootId = primaryId; this.primaryChildId = null; return; }
-    if (!cat.parent_id || cat.depth === 0) {
-      this.primaryRootId = cat.id;
-      this.primaryChildId = null;
-    } else {
-      this.primaryRootId = cat.parent_id;
-      this.primaryChildId = cat.id;
+  private applyPrimaryFromIds(primaryId: number | null, _secondary: number[], fromBiz?: any) {
+    let root: number | null = null;
+    let child: number | null = null;
+    if (primaryId != null && Number.isFinite(primaryId)) {
+      const cat = this.flatCats.find(c => Number(c.id) === primaryId);
+      const parentId = cat?.parent_id != null
+        ? Number(cat.parent_id)
+        : (fromBiz?.parent_id != null && fromBiz.parent_id !== '' ? Number(fromBiz.parent_id) : null);
+      const depth = Number(cat?.depth ?? fromBiz?.depth ?? 0);
+      if (parentId != null && Number.isFinite(parentId) && depth > 0) {
+        root = parentId;
+        child = primaryId;
+      } else {
+        root = primaryId;
+        child = null;
+      }
     }
+    // Reset + reapply: dopo *ngFor delle option il select altrimenti resta su "Seleziona".
+    this.primaryRootId = null;
+    this.primaryChildId = null;
+    queueMicrotask(() => {
+      this.primaryRootId = root;
+      this.primaryChildId = child;
+    });
   }
 
-  onPrimaryRootChange(_id: number | null) {
+  onPrimaryRootChange(id: number | null) {
+    this.primaryRootId = id == null || id === ('' as any) ? null : Number(id);
     this.primaryChildId = null;
   }
 
@@ -1397,11 +1692,54 @@ export class AdminBusinessesComponent implements OnInit {
 
   private lastSecondaryIds: number[] = [];
 
+  memberRoleLabel(m: any): string {
+    const map: Record<string, string> = { business_owner: 'Titolare', business_editor: 'Collaboratore' };
+    return map[m?.role] || m?.role || (m?.role_id ? `#${m.role_id}` : '—');
+  }
+
+  searchOwnerUsers(q: string) {
+    clearTimeout(this.ownerUserTimer);
+    const term = (q || '').trim();
+    if (term.length < 2) { this.ownerUserResults = []; return; }
+    this.ownerUserTimer = setTimeout(() => {
+      this.api.page<any>('/admin/users', { page: 1, q: term, per_page: 12, status: 'active', role: 'user' }).subscribe({
+        next: r => { this.ownerUserResults = r.items || []; },
+        error: () => { this.ownerUserResults = []; },
+      });
+    }, 250);
+  }
+
+  pickOwnerUser(u: any) {
+    this.ownerUserId = u.id;
+    this.ownerLabel = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email || `#${u.id}`;
+    this.ownerEmail = u.email || '';
+    this.ownerUserQ = '';
+    this.ownerUserResults = [];
+    if (!this.ownerName?.trim()) {
+      this.ownerName = this.ownerLabel;
+    }
+  }
+
+  clearOwner() {
+    this.ownerUserId = null;
+    this.ownerLabel = '';
+    this.ownerEmail = '';
+    this.ownerUserQ = '';
+    this.ownerUserResults = [];
+  }
+
   saveProfilo() {
     const tags = this.tagsText.split(',').map(t => t.trim()).filter(Boolean).slice(0, 20);
     const pec = (this.contactForm.pec || '').trim();
+    const slug = String(this.form?.slug || '').trim();
+    if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      this.err = { ...this.err, slug: 'Slug non valido (solo lettere minuscole, numeri e trattini)' };
+      this.toast.error(this.err['slug']);
+      return;
+    }
     const payload: any = {
       name: this.form.name,
+      slug,
       short_description: this.form.short_description || null,
       description: this.form.description || null,
       founded_year: this.form.founded_year || null,
@@ -1411,6 +1749,7 @@ export class AdminBusinessesComponent implements OnInit {
       rea_number: this.fis.rea_number || null,
       sdi_code: this.fis.sdi_code || null,
       pec_email: pec || this.fis.pec_email || null,
+      owner_user_id: this.ownerUserId,
       settings: { owner_name: this.ownerName || null, google_place_id: this.googlePlaceId || null },
       contacts: this.buildContactsPayload(),
       tags,
@@ -1453,19 +1792,181 @@ export class AdminBusinessesComponent implements OnInit {
     if (!this.form?.id) { return; }
     this.api.get<any[]>(`/admin/businesses/${this.form.id}/products`).subscribe({ next: p => this.products = p || [], error: e => this.toast.error(apiError(e)) });
   }
+  async downloadProductModel() {
+    try { await downloadProductTemplate(); }
+    catch (e: any) { this.toast.error(e?.message || 'Impossibile scaricare il modello'); }
+  }
+  async exportAdminProducts(format: 'csv' | 'xls' | 'xlsx' | 'pdf' | 'print') {
+    this.prodExportOpen = false;
+    try {
+      const name = this.form?.name ? `Prodotti — ${this.form.name}` : 'Catalogo prodotti';
+      await exportProducts(format, this.products || [], name);
+    } catch (e: any) {
+      this.toast.error(e?.message || 'Esportazione non riuscita');
+    }
+  }
+  async onAdminImportProducts(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.form?.id) { return; }
+    this.prodImportBusy = true;
+    try {
+      const rows = await parseCatalogFile(file);
+      const withSku = rows.filter(r => !!r.sku).length;
+      const ok = await this.confirm.confirm({
+        title: 'Importare catalogo?',
+        text: `Trovate ${rows.length} righe (${withSku} con SKU: aggiornamento se lo SKU esiste). Continuare?`,
+        confirmText: 'Importa',
+      });
+      if (!ok) { this.prodImportBusy = false; return; }
+      this.api.post<any>(`/admin/businesses/${this.form.id}/products/import`, { items: rows }).subscribe({
+        next: r => {
+          this.prodImportBusy = false;
+          const errN = (r.errors || []).length;
+          this.toast.ok(`Import: ${r.created || 0} creati, ${r.updated || 0} aggiornati` + (errN ? `, ${errN} errori` : ''));
+          this.loadAdminProducts();
+        },
+        error: e => { this.prodImportBusy = false; this.toast.error(apiError(e)); },
+      });
+    } catch (e: any) {
+      this.prodImportBusy = false;
+      this.toast.error(e?.message || 'File non valido');
+    }
+  }
   editAdminProduct(p?: any) {
-    this.adminProductForm = p ? { ...p } : { name: '', description: '', is_active: true, sku: '', price: null, sale_price: null, availability: 'in_stock', brand: '', media_id: null };
+    this.revokeProdImgObjectUrl();
+    this.adminProductForm = p
+      ? { ...p, media_id: p.media_id ?? null }
+      : { name: '', description: '', is_active: true, sku: '', price: null, sale_price: null, availability: 'in_stock', brand: '', media_id: null, media_url: null };
+    this.prodImgPreview = p?.media_url || '';
+    this.prodImgBusy = false;
+    this.prodImgDragging = false;
+    setTimeout(() => {
+      const el = document.getElementById('admin-product-form');
+      const body = el?.closest('.modal-body') as HTMLElement | null;
+      if (!el || !body) { return; }
+      const top = el.offsetTop - 12;
+      body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }, 50);
+  }
+  cancelAdminProduct() {
+    this.revokeProdImgObjectUrl();
+    this.adminProductForm = null;
+    this.prodImgPreview = '';
+    this.prodImgBusy = false;
+    this.prodImgDragging = false;
+  }
+  onProdImgDragOver(ev: DragEvent) {
+    ev.preventDefault();
+    this.prodImgDragging = true;
+  }
+  onProdImgDrop(ev: DragEvent) {
+    ev.preventDefault();
+    this.prodImgDragging = false;
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) { this.handleProductImageFile(file); }
+  }
+  uploadProductImage(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) { this.handleProductImageFile(file); }
+  }
+  private handleProductImageFile(file: File) {
+    if (!this.form?.id || !this.adminProductForm) { return; }
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      this.toast.error('Formato non supportato. Usa JPG, PNG o WEBP.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      this.toast.error('Immagine troppo grande (max 8 MB).');
+      return;
+    }
+    this.revokeProdImgObjectUrl();
+    this.prodImgObjectUrl = URL.createObjectURL(file);
+    this.prodImgPreview = this.prodImgObjectUrl;
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('collection', 'product');
+    if (this.adminProductForm.name) { fd.append('alt_text', String(this.adminProductForm.name)); }
+    this.prodImgBusy = true;
+    this.api.upload<any>(`/admin/businesses/${this.form.id}/media`, fd).subscribe({
+      next: r => {
+        this.prodImgBusy = false;
+        const m = r.media || r;
+        this.adminProductForm.media_id = m.id;
+        this.adminProductForm.media_url = m.url || this.prodImgPreview;
+        this.prodImgPreview = m.url || this.prodImgPreview;
+        if (m?.id) {
+          this.media = [m, ...(this.media || []).filter((x: any) => x.id !== m.id)];
+        }
+        this.toast.ok('Foto prodotto caricata');
+      },
+      error: e => { this.prodImgBusy = false; this.toast.error(apiError(e)); },
+    });
+  }
+  clearProductImage() {
+    if (!this.adminProductForm) { return; }
+    this.adminProductForm.media_id = null;
+    this.adminProductForm.media_url = null;
+    this.revokeProdImgObjectUrl();
+    this.prodImgPreview = '';
+  }
+  onProductMediaPick(mediaId: number | null) {
+    if (!this.adminProductForm) { return; }
+    this.adminProductForm.media_id = mediaId;
+    if (!mediaId) {
+      this.revokeProdImgObjectUrl();
+      this.prodImgPreview = '';
+      this.adminProductForm.media_url = null;
+      return;
+    }
+    const m = (this.media || []).find((x: any) => x.id === mediaId);
+    this.revokeProdImgObjectUrl();
+    this.prodImgPreview = m?.url || '';
+    this.adminProductForm.media_url = m?.url || null;
+  }
+  private revokeProdImgObjectUrl() {
+    if (this.prodImgObjectUrl) {
+      URL.revokeObjectURL(this.prodImgObjectUrl);
+      this.prodImgObjectUrl = '';
+    }
   }
   saveAdminProduct() {
     if (!this.form?.id || !String(this.adminProductForm?.name || '').trim()) { this.toast.error('Inserisci il nome del prodotto'); return; }
-    const body = { ...this.adminProductForm, name: String(this.adminProductForm.name).trim(), price: this.adminProductForm.price === '' ? null : this.adminProductForm.price, sale_price: this.adminProductForm.sale_price === '' ? null : this.adminProductForm.sale_price, media_id: this.adminProductForm.media_id || null };
+    const body: any = {
+      name: String(this.adminProductForm.name).trim(),
+      description: this.adminProductForm.description || null,
+      is_active: !!this.adminProductForm.is_active,
+      sku: this.adminProductForm.sku || null,
+      brand: this.adminProductForm.brand || null,
+      availability: this.adminProductForm.availability || 'in_stock',
+      price: this.adminProductForm.price === '' || this.adminProductForm.price == null ? null : Number(this.adminProductForm.price),
+      sale_price: this.adminProductForm.sale_price === '' || this.adminProductForm.sale_price == null ? null : Number(this.adminProductForm.sale_price),
+      media_id: this.adminProductForm.media_id || null,
+    };
     this.busy = true;
-    const req = body.id ? this.api.put(`/admin/businesses/${this.form.id}/products/${body.id}`, body) : this.api.post(`/admin/businesses/${this.form.id}/products`, body);
-    req.subscribe({ next: () => { this.busy = false; this.adminProductForm = null; this.toast.ok('Prodotto salvato'); this.loadAdminProducts(); }, error: e => { this.busy = false; this.toast.error(apiError(e)); } });
+    const req = this.adminProductForm.id
+      ? this.api.put(`/admin/businesses/${this.form.id}/products/${this.adminProductForm.id}`, body)
+      : this.api.post(`/admin/businesses/${this.form.id}/products`, body);
+    req.subscribe({
+      next: () => { this.busy = false; this.cancelAdminProduct(); this.toast.ok('Prodotto salvato'); this.loadAdminProducts(); },
+      error: e => { this.busy = false; this.err = fieldErrors(e); this.toast.error(apiError(e)); },
+    });
   }
-  removeAdminProduct(p: any) {
-    if (!confirm(`Eliminare "${p.name}"?`)) { return; }
-    this.api.delete(`/admin/businesses/${this.form.id}/products/${p.id}`).subscribe({ next: () => { this.toast.ok('Prodotto eliminato'); this.loadAdminProducts(); }, error: e => this.toast.error(apiError(e)) });
+  async removeAdminProduct(p: any) {
+    const ok = await this.confirm.confirm({
+      title: 'Eliminare prodotto?',
+      text: `Rimuovere "${p.name}" dal catalogo?`,
+      confirmText: 'Elimina',
+      danger: true,
+    });
+    if (!ok) { return; }
+    this.api.delete(`/admin/businesses/${this.form.id}/products/${p.id}`).subscribe({
+      next: () => { this.toast.ok('Prodotto eliminato'); this.loadAdminProducts(); },
+      error: e => this.toast.error(apiError(e)),
+    });
   }
   saveBookings() {
     this.put({ settings: { bookings: this.bookings } }, 'Prenotazioni salvate');

@@ -1,4 +1,4 @@
-﻿import { Component, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -90,7 +90,22 @@ const AUTH_STYLES = `
     from { opacity: 0; transform: translateY(14px) scale(.985); }
     to { opacity: 1; transform: none; }
   }
-  .auth-card.wide { max-width: 500px; }
+  .auth-card.wide { max-width: 520px; }
+  .account-type-card {
+    display: flex; flex-direction: column; gap: .2rem;
+    border: 1.5px solid #E2E8F0; border-radius: .9rem; padding: .85rem .75rem;
+    cursor: pointer; height: 100%; background: #fff;
+    transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .account-type-card input { position: absolute; opacity: 0; pointer-events: none; }
+  .account-type-card strong { font-size: .85rem; color: #0F172A; }
+  .account-type-card span { font-size: .75rem; color: #64748B; line-height: 1.35; }
+  .account-type-card:hover { border-color: #94A3B8; }
+  .account-type-card.active {
+    border-color: var(--brand-primary, #2D46E6);
+    background: rgba(45,70,230,.04);
+    box-shadow: 0 0 0 3px rgba(45,70,230,.12);
+  }
   .auth-card h1 {
     font-family: 'Plus Jakarta Sans', Inter, sans-serif;
     font-weight: 800; letter-spacing: -.03em; font-size: 1.45rem;
@@ -228,6 +243,7 @@ const AUTH_STYLES = `
             <a routerLink="/password-dimenticata">Password dimenticata?</a>
           </div>
           <button class="btn btn-primary w-100" [disabled]="busy">{{ busy ? 'Accesso...' : 'Accedi' }}</button>
+          <p class="fs-8 text-muted mt-2 mb-0 text-center" *ngIf="captcha.enabled">Protetto da reCAPTCHA</p>
         </form>
         <div class="auth-divider" *ngIf="settings.flag('site.registration_open')">oppure</div>
         <div class="auth-foot" *ngIf="settings.flag('site.registration_open')">
@@ -239,10 +255,11 @@ const AUTH_STYLES = `
 })
 export class LoginComponent {
   email = ''; password = ''; error = ''; busy = false; challenge = ''; code = ''; recovery = false; showPw = false; remember = true;
-  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute, private captcha: RecaptchaService, public settings: SiteSettings, seo: SeoService) { seo.set({ title: 'Accedi', path: '/accedi', noindex: true }); }
+  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute, public captcha: RecaptchaService, public settings: SiteSettings, seo: SeoService) { seo.set({ title: 'Accedi', path: '/accedi', noindex: true }); }
   private go() {
     const r = this.route.snapshot.queryParamMap.get('r');
-    const fallback = this.auth.isAdmin && !this.auth.user?.businesses?.length ? '/admin' : (this.auth.isCustomer ? '/area/cliente' : '/area');
+    // Tutti i ruoli autenticati usano /admin (clienti → /admin/cliente)
+    const fallback = this.auth.isCustomer ? '/admin/cliente' : '/admin';
     this.router.navigateByUrl(r || fallback);
   }
   async submit() {
@@ -291,10 +308,30 @@ export class LoginComponent {
           <div class="eyebrow">Registrazione</div>
         </div>
         <h1>Crea il tuo account</h1>
-        <p class="sub">Poi aggiungi la tua attivita': la scheda base e' gratuita.</p>
+        <p class="sub">Scegli se registrarti come titolare di attivita' o come visitatore.</p>
         <div class="alert alert-warning fs-7" *ngIf="!settings.flag('site.registration_open')">Le registrazioni sono momentaneamente chiuse. Riprova piu' tardi.</div>
         <div class="alert alert-danger fs-7" *ngIf="error">{{ error }}</div>
         <form (ngSubmit)="submit()" *ngIf="settings.flag('site.registration_open')">
+          <div class="mb-3">
+            <label class="form-label">Tipo di account *</label>
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="account-type-card" [class.active]="f.account_type === 'user'">
+                  <input type="radio" name="atype" [(ngModel)]="f.account_type" value="user" required>
+                  <strong>Titolare (user)</strong>
+                  <span>Gestisci la scheda della tua attivita'</span>
+                </label>
+              </div>
+              <div class="col-6">
+                <label class="account-type-card" [class.active]="f.account_type === 'customer'">
+                  <input type="radio" name="atype" [(ngModel)]="f.account_type" value="customer" required>
+                  <strong>Visitatore (customer)</strong>
+                  <span>Segui attivita', prenota e lascia recensioni</span>
+                </label>
+              </div>
+            </div>
+            <div class="invalid-feedback d-block" *ngIf="fe['account_type']">{{ fe['account_type'] }}</div>
+          </div>
           <div class="row g-2 mb-2">
             <div class="col-6">
               <label class="form-label">Nome</label>
@@ -344,6 +381,7 @@ export class LoginComponent {
             <label class="form-check-label fs-7" for="m">Voglio ricevere novita' e consigli (facoltativo)</label>
           </div>
           <button class="btn btn-accent w-100" [disabled]="busy || !f.terms_accepted">{{ busy ? 'Registrazione...' : 'Crea account' }}</button>
+          <p class="fs-8 text-muted mt-2 mb-0 text-center" *ngIf="captcha.enabled">Protetto da reCAPTCHA</p>
         </form>
         <div class="auth-divider">oppure</div>
         <div class="auth-foot">Hai gia' un account? <a routerLink="/accedi">Accedi</a></div>
@@ -352,15 +390,28 @@ export class LoginComponent {
   </div>`,
 })
 export class RegisterComponent {
-  f: any = { first_name: '', last_name: '', email: '', password: '', password_confirmation: '', terms_accepted: false, marketing_consent: false };
+  f: any = {
+    first_name: '', last_name: '', email: '', password: '', password_confirmation: '',
+    terms_accepted: false, marketing_consent: false, account_type: 'user',
+  };
   error = ''; fe: Record<string, string> = {}; busy = false; showPw = false; showPw2 = false;
-  constructor(private auth: AuthService, private router: Router, private captcha: RecaptchaService, private consent: ConsentService, public settings: SiteSettings, seo: SeoService) { seo.set({ title: 'Registrati', path: '/registrati' }); }
+  constructor(private auth: AuthService, private router: Router, public captcha: RecaptchaService, private consent: ConsentService, public settings: SiteSettings, seo: SeoService) { seo.set({ title: 'Registrati', path: '/registrati' }); }
   async submit() {
     this.busy = true; this.error = ''; this.fe = {};
+    if (this.f.account_type !== 'user' && this.f.account_type !== 'customer') {
+      this.error = 'Scegli il tipo di account'; this.busy = false; return;
+    }
     let headers: Record<string, string> = {};
     try { headers = await this.captcha.headers('register'); } catch (e: any) { this.error = e.message; this.busy = false; return; }
     this.auth.register(this.f, headers).subscribe({
-      next: () => { this.consent.signupConversion(); this.router.navigate(['/area/nuova-attivita']); },
+      next: () => {
+        this.consent.signupConversion();
+        if (this.f.account_type === 'customer') {
+          this.router.navigate(['/']);
+        } else {
+          this.router.navigate(['/admin/nuova-attivita']);
+        }
+      },
       error: e => { this.error = apiError(e); this.fe = fieldErrors(e); this.busy = false; },
     });
   }
@@ -385,6 +436,7 @@ export class RegisterComponent {
           <label class="form-label" for="fe">Email</label>
           <input id="fe" class="form-control mb-3" type="email" name="e" [(ngModel)]="email" required autocomplete="email">
           <button class="btn btn-primary w-100" [disabled]="busy">{{ busy ? 'Invio...' : 'Invia istruzioni' }}</button>
+          <p class="fs-8 text-muted mt-2 mb-0 text-center" *ngIf="captcha.enabled">Protetto da reCAPTCHA</p>
         </form>
         <div class="auth-links"><a routerLink="/accedi">Torna all'accesso</a></div>
       </div>
@@ -393,7 +445,7 @@ export class RegisterComponent {
 })
 export class ForgotComponent {
   email = ''; done = ''; error = ''; busy = false;
-  constructor(private api: ApiService, private captcha: RecaptchaService, seo: SeoService) { seo.set({ title: 'Recupera password', noindex: true }); }
+  constructor(private api: ApiService, public captcha: RecaptchaService, seo: SeoService) { seo.set({ title: 'Recupera password', noindex: true }); }
   async submit() {
     this.busy = true; this.error = '';
     let headers: Record<string, string> = {};
@@ -459,7 +511,7 @@ export class ResetComponent {
     <div class="auth-card text-center">
       <ins-spinner *ngIf="!msg"></ins-spinner>
       <div *ngIf="msg" class="alert mb-3" [ngClass]="ok ? 'alert-success' : 'alert-danger'">{{ msg }}</div>
-      <a routerLink="/area" class="btn btn-primary" *ngIf="msg">Continua</a>
+      <a routerLink="/admin" class="btn btn-primary" *ngIf="msg">Continua</a>
     </div>
   </div>`,
 })

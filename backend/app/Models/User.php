@@ -73,7 +73,9 @@ class User extends Authenticatable implements MustVerifyEmail
         if ($platform->where('name', 'customer')->isNotEmpty()) {
             return AccessLevel::CUSTOMER;
         }
-        return $this->memberships()->exists() ? AccessLevel::USER : AccessLevel::CUSTOMER;
+        return $this->memberships()->whereHas('business', fn ($b) => $b->whereNull('deleted_at'))->exists()
+            ? AccessLevel::USER
+            : AccessLevel::CUSTOMER;
     }
 
     public function isAdminLevel(): bool

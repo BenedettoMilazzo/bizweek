@@ -39,4 +39,8 @@ return [
         'tax_rate_id' => env('STRIPE_TAX_RATE_ID'),
     ],
 
+    'groqChat' => [
+        'apiKey' => env('GROQ_API_KEY'),
+    ],
+
 ];

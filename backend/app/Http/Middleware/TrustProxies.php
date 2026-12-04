@@ -9,10 +9,12 @@ class TrustProxies extends Middleware
 {
     /**
      * The trusted proxies for this application.
+     * '*' = trust all (cPanel / Cloudflare reverse proxy) so Request::ip()
+     * reads X-Forwarded-For and unique daily visitor hashes stay distinct.
      *
      * @var array<int, string>|string|null
      */
-    protected $proxies;
+    protected $proxies = '*';
 
     /**
      * The headers that should be used to detect proxies.

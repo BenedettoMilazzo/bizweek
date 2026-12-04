@@ -1,4 +1,4 @@
-﻿import { Component, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { COMMON, SHARED } from '../../shared/shared';
@@ -55,7 +55,7 @@ const DEFAULT_COLUMNS: FooterColumn[] = [
     items: [
       { type: 'link', label: 'Iscriviti gratis', url: '/registrati', icon: '' },
       { type: 'link', label: 'Piani e prezzi', url: '/prezzi', icon: '' },
-      { type: 'link', label: 'Area riservata', url: '/area', icon: '' },
+      { type: 'link', label: 'Area riservata', url: '/admin', icon: '' },
     ],
   },
   {

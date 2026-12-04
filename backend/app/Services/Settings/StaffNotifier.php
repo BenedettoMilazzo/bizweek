@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Notification;
 /** Avvisi allo staff (email, Telegram, WhatsApp) secondo Impostazioni > Notifiche admin. Mai bloccante. */
 class StaffNotifier
 {
-    public const EVENTS = ['business_pending', 'review_pending', 'report_created', 'subscription_started', 'payment_failed'];
+    public const EVENTS = ['business_pending', 'review_pending', 'report_created', 'subscription_started', 'payment_failed', 'user_registered'];
 
     public function __construct(private SettingsService $settings, private IntegrationsService $integrations) {}
 

@@ -9,7 +9,14 @@ import { ChartComponent, COLORS } from './chart.component';
 import { BOOKING_STATUS, FULFILMENT, MESSAGE_STATUS, ORDER_NEXT, ORDER_STATUS, couponValue, fromLocalInput, isoDay, toLocalInput } from './engagement-shared';
 
 const STYLES = `
-  .ecard { border: 1px solid #E2E8F0; border-radius: 1rem; box-shadow: 0 3px 14px rgba(15,23,42,.04); }
+  .hero {
+    border-radius: 1.2rem; padding: 1.35rem 1.5rem; color: #fff;
+    background: linear-gradient(135deg, #0F172A, #312E81); margin-bottom: 1rem;
+  }
+  .hero .eyebrow { text-transform: uppercase; font-size: .72rem; font-weight: 800; letter-spacing: .08em; opacity: .75; margin-bottom: .3rem; }
+  .hero h1 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-weight: 800; margin: 0 0 .3rem; font-size: 1.55rem; letter-spacing: -.03em; }
+  .hero .sub { margin: 0; opacity: .8; font-size: .92rem; }
+  .ecard { border: 1px solid #E2E8F0; border-radius: 1rem; box-shadow: 0 3px 14px rgba(15,23,42,.04); background: #fff; }
   .row-item { cursor: pointer; }
   .row-item.active { background: #EEF2FF; }
   .bubble { border-radius: .9rem; padding: .7rem .9rem; margin-bottom: .6rem; max-width: 92%; white-space: pre-line; }
@@ -30,8 +37,8 @@ const WEEKDAY_LABELS = [
 @Component({
   selector: 'ins-biz-messages', standalone: true, imports: [...COMMON, ...SHARED, FormsModule], styles: [STYLES],
   template: `
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h1 class="page-title">Messaggi ricevuti</h1><p class="muted mb-0">Richieste inviate dalla tua scheda pubblica. I clienti registrati vedono le risposte nella loro area riservata.</p></div>
+  <div class="hero d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <div><div class="eyebrow">Area attivita'</div><h1>Messaggi ricevuti</h1><p class="sub">Richieste dalla scheda pubblica. I clienti registrati vedono le risposte nella loro area.</p></div>
     <div class="d-flex gap-2">
       <input class="form-control" placeholder="Cerca nome, email, testo" [(ngModel)]="q" (keyup.enter)="load(1)" aria-label="Cerca">
       <select class="form-select w-auto" [(ngModel)]="status" (change)="load(1)" aria-label="Stato"><option value="">Tutti</option><option *ngFor="let s of statusKeys" [value]="s">{{ statuses[s]?.label }}</option></select>
@@ -111,8 +118,8 @@ export class BizMessagesComponent implements OnInit {
 @Component({
   selector: 'ins-biz-orders', standalone: true, imports: [...COMMON, ...SHARED, FormsModule], styles: [STYLES],
   template: `
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h1 class="page-title">Ordini ricevuti</h1><p class="muted mb-0">Ordini inviati dai clienti dal tuo catalogo. Il pagamento avviene al ritiro o alla consegna.</p></div>
+  <div class="hero d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <div><div class="eyebrow">Area attivita'</div><h1>Ordini ricevuti</h1><p class="sub">Ordini dal catalogo. Il pagamento avviene al ritiro o alla consegna.</p></div>
     <div class="d-flex gap-2">
       <input class="form-control" placeholder="Numero, nome o email" [(ngModel)]="q" (keyup.enter)="load(1)" aria-label="Cerca">
       <select class="form-select w-auto" [(ngModel)]="status" (change)="load(1)" aria-label="Stato"><option value="">Tutti</option><option *ngFor="let s of statusKeys" [value]="s">{{ statuses[s]?.label }}</option></select>
@@ -142,6 +149,11 @@ export class BizMessagesComponent implements OnInit {
         <dl class="row fs-7 mt-3 mb-2">
           <dt class="col-4">Cliente</dt><dd class="col-8">{{ order.customer_name }} · <a [href]="'mailto:' + order.customer_email">{{ order.customer_email }}</a><span *ngIf="order.customer_phone"> · {{ order.customer_phone }}</span></dd>
           <dt class="col-4">Modalita'</dt><dd class="col-8">{{ fulfilment[order.fulfilment] }}<span *ngIf="order.delivery_address"> · {{ order.delivery_address }}</span></dd>
+          <dt class="col-4" *ngIf="order.payment_method">Pagamento</dt>
+          <dd class="col-8" *ngIf="order.payment_method">
+            {{ paymentMethodLabel(order.payment_method) }}
+            <span class="badge ms-1" [class.text-bg-success]="order.payment_status === 'paid'" [class.text-bg-warning]="order.payment_status !== 'paid'">{{ order.payment_status === 'paid' ? 'Pagato' : 'In attesa' }}</span>
+          </dd>
           <dt class="col-4" *ngIf="order.notes">Note cliente</dt><dd class="col-8" *ngIf="order.notes">{{ order.notes }}</dd>
           <dt class="col-4" *ngIf="order.business_note">Tua nota</dt><dd class="col-8" *ngIf="order.business_note">{{ order.business_note }}</dd>
         </dl>
@@ -167,6 +179,9 @@ export class BizOrdersComponent implements OnInit {
   statuses = ORDER_STATUS; statusKeys = Object.keys(ORDER_STATUS); next = ORDER_NEXT; fulfilment = FULFILMENT;
   constructor(private api: ApiService, private toast: ToastService, private confirm: ConfirmService) {}
   ngOnInit() { this.load(1); }
+  paymentMethodLabel(m: string): string {
+    return ({ bank_transfer: 'Bonifico', cash: 'Contante', stripe: 'Carta', paypal: 'PayPal', nexi: 'Nexi', other: 'Altro' } as Record<string, string>)[m] || m;
+  }
   load(page: number) {
     this.loading = true; this.error = '';
     this.api.page<any>('/business/orders', { page, q: this.q, status: this.status }).subscribe({
@@ -182,7 +197,7 @@ export class BizOrdersComponent implements OnInit {
     }
     this.busy = true;
     this.api.put<any>('/business/orders/' + this.order.id + '/status', { status, note: this.note || null }).subscribe({
-      next: d => { this.busy = false; this.order = d; if (this.sel) { this.sel.status = d.status; } this.note = ''; this.toast.ok('Ordine aggiornato: ' + ORDER_STATUS[d.status]?.label); },
+      next: d => { this.busy = false; this.order = d; if (this.sel) { this.sel.status = d.status; this.sel.payment_status = d.payment_status; } this.note = ''; this.toast.ok('Ordine aggiornato: ' + ORDER_STATUS[d.status]?.label); },
       error: e => { this.busy = false; this.toast.error(apiError(e)); },
     });
   }
@@ -192,9 +207,9 @@ export class BizOrdersComponent implements OnInit {
 @Component({
   selector: 'ins-biz-bookings', standalone: true, imports: [...COMMON, ...SHARED, FormsModule], styles: [STYLES],
   template: `
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h1 class="page-title">Prenotazioni</h1><p class="muted mb-0">Agenda delle prenotazioni della tua attivita'.</p></div>
-    <button class="btn btn-primary" (click)="edit()"><lucide-icon name="plus" [size]="16"></lucide-icon> Nuova prenotazione</button>
+  <div class="hero d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <div><div class="eyebrow">Area attivita'</div><h1>Prenotazioni</h1><p class="sub">Monitora le richieste di prenotazione dei clienti e gestisci l'agenda.</p></div>
+    <button class="btn btn-accent" (click)="edit()"><lucide-icon name="plus" [size]="16"></lucide-icon> Nuova prenotazione</button>
   </div>
 
   <div class="card ecard mb-3">
@@ -461,7 +476,7 @@ export class BizCouponsComponent implements OnInit {
   }
   toggle(c: any) { this.api.put<any>('/business/coupons/' + c.id, { is_active: !c.is_active }).subscribe({ next: () => this.load(), error: e => this.toast.error(apiError(e)) }); }
   async remove(c: any) {
-    if (!await this.confirm.confirm({ title: 'Eliminare il coupon?', text: c.code + ': gli ordini gia\\' ricevuti restano invariati.', confirmText: 'Elimina', danger: true })) { return; }
+    if (!await this.confirm.confirm({ title: 'Eliminare il coupon?', text: c.code + ': gli ordini gia\' ricevuti restano invariati.', confirmText: 'Elimina', danger: true })) { return; }
     this.api.delete('/business/coupons/' + c.id).subscribe({ next: () => { this.toast.ok('Coupon eliminato'); this.load(); }, error: e => this.toast.error(apiError(e)) });
   }
   publish() {
@@ -477,60 +492,306 @@ export class BizCouponsComponent implements OnInit {
   }
 }
 
-// ---------------------------------------------------------------- Analytics attivita\\'
+// ---------------------------------------------------------------- Analytics attivita'
 @Component({
-  selector: 'ins-biz-analytics', standalone: true, imports: [...COMMON, ...SHARED, FormsModule, ChartComponent], styles: [STYLES],
+  selector: 'ins-biz-analytics', standalone: true, imports: [...COMMON, ...SHARED, FormsModule, ChartComponent],
+  styles: [`
+    .panel-card { border-radius: 1.2rem; border: 1px solid rgba(226,232,240,.95); box-shadow: 0 8px 24px rgba(15,23,42,.05); }
+    .rate-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; }
+    .rate-card { background: #F8FAFC; border-radius: .9rem; padding: .85rem 1rem; }
+    .rate-card .label { font-size: .75rem; color: #64748B; margin-bottom: .15rem; }
+    .rate-card .value { font-size: 1.35rem; font-weight: 700; color: #0F172A; }
+    .funnel-list { list-style: none; padding: 0; margin: 0; }
+    .funnel-list li { display: flex; align-items: center; gap: .75rem; margin-bottom: .65rem; }
+    .funnel-bar-wrap { flex: 1; height: 10px; background: #EEF2FF; border-radius: 999px; overflow: hidden; }
+    .funnel-bar { height: 100%; background: linear-gradient(90deg, #6366F1, #FF6A3D); border-radius: 999px; min-width: 2px; }
+    .funnel-step { width: 9rem; font-size: .8rem; color: #475569; flex-shrink: 0; }
+    .funnel-val { width: 3.2rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; font-size: .85rem; }
+    .ref-table { width: 100%; font-size: .85rem; }
+    .ref-table th { color: #64748B; font-weight: 500; border-bottom: 1px solid #E2E8F0; padding: .4rem 0; }
+    .ref-table td { padding: .45rem 0; border-bottom: 1px solid #F1F5F9; }
+    .zone-tabs { display: flex; gap: .35rem; margin-bottom: .75rem; }
+    .zone-tabs button {
+      border: 1px solid #E2E8F0; background: #fff; border-radius: 999px; padding: .25rem .75rem;
+      font-size: .78rem; color: #64748B; cursor: pointer;
+    }
+    .zone-tabs button.active { background: #EEF2FF; border-color: #C7D2FE; color: #4338CA; font-weight: 600; }
+  `],
   template: `
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h1 class="page-title">Analytics</h1><p class="muted mb-0">Ordini, incassi, messaggi, prenotazioni e follower della tua attivita'.</p></div>
-    <select class="form-select w-auto" [(ngModel)]="days" (change)="load()" aria-label="Periodo"><option [ngValue]="7">7 giorni</option><option [ngValue]="30">30 giorni</option><option [ngValue]="90">90 giorni</option><option [ngValue]="365">12 mesi</option></select>
+  <div class="page-hero d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <div>
+      <div class="text-uppercase fw-bold opacity-75 fs-8 mb-1" style="letter-spacing:.08em">Analisi</div>
+      <h1 class="h3 mb-1">Analytics</h1>
+      <p class="mb-0 opacity-75 fs-7">Ordini, ricavi, messaggi, prenotazioni e follower della tua attivita'</p>
+    </div>
+    <select class="form-select form-select-sm w-auto" [(ngModel)]="days" (change)="load()" aria-label="Periodo">
+      <option [ngValue]="7">7 giorni</option>
+      <option [ngValue]="30">30 giorni</option>
+      <option [ngValue]="90">90 giorni</option>
+      <option [ngValue]="365">12 mesi</option>
+    </select>
   </div>
-  <div class="alert alert-danger" *ngIf="error">{{ error }}</div>
-  <ng-container *ngIf="a">
+
+  <ins-spinner *ngIf="loading"></ins-spinner>
+  <div class="alert alert-warning" *ngIf="error">{{ error }}</div>
+
+  <ng-container *ngIf="a && !loading">
     <div class="row g-3 mb-3">
       <div class="col-6 col-xl-3"><ins-stat label="Ordini" icon="package" [value]="a.orders.count" [delta]="delta(a.orders.count, a.orders.previous_count)"></ins-stat></div>
       <div class="col-6 col-xl-3"><ins-stat label="Incasso stimato" icon="euro" tone="success" [value]="a.orders.revenue_cents | euro" [delta]="delta(a.orders.revenue_cents, a.orders.previous_revenue_cents)"></ins-stat></div>
       <div class="col-6 col-xl-3"><ins-stat label="Scontrino medio" icon="receipt" [value]="a.orders.average_cents | euro"></ins-stat></div>
       <div class="col-6 col-xl-3"><ins-stat label="Conversione visite → ordini" icon="activity" tone="accent" [value]="a.orders.conversion_rate + '%'"></ins-stat></div>
       <div class="col-6 col-xl-3"><ins-stat label="Messaggi" icon="message-circle" [value]="a.messages.count"></ins-stat></div>
-      <div class="col-6 col-xl-3"><ins-stat label="Tasso di risposta" icon="send" [value]="a.messages.reply_rate + '%'"></ins-stat></div>
+      <div class="col-6 col-xl-3"><ins-stat label="Tasso di risposta" icon="send" tone="success" [value]="a.messages.reply_rate + '%'"></ins-stat></div>
       <div class="col-6 col-xl-3"><ins-stat label="Prenotazioni" icon="calendar" [value]="a.bookings.count"></ins-stat></div>
       <div class="col-6 col-xl-3"><ins-stat label="Follower (nuovi)" icon="heart-handshake" tone="warn" [value]="a.followers.total + ' (+' + a.followers.new + ')'"></ins-stat></div>
     </div>
-    <div class="row g-3">
-      <div class="col-lg-8"><div class="card ecard"><div class="card-body"><h2 class="h6">Andamento</h2><ins-chart [labels]="chart.labels" [datasets]="chart.datasets"></ins-chart></div></div></div>
-      <div class="col-lg-4"><div class="card ecard h-100"><div class="card-body"><h2 class="h6">Ordini per stato</h2><ins-chart type="doughnut" *ngIf="mix.labels.length; else none" [labels]="mix.labels" [datasets]="mix.datasets" [height]="240"></ins-chart><ng-template #none><p class="muted fs-7">Nessun ordine nel periodo.</p></ng-template>
-        <div class="fs-7 muted mt-2" *ngIf="a.messages.avg_first_reply_hours !== null">Tempo medio prima risposta: {{ a.messages.avg_first_reply_hours }} h</div></div></div></div>
-      <div class="col-lg-6"><div class="card ecard"><div class="card-body"><h2 class="h6">Prodotti piu' ordinati</h2>
-        <table class="table table-sm fs-7 mb-0" *ngIf="a.orders.top_products.length; else np"><tbody><tr *ngFor="let p of a.orders.top_products"><td>{{ p.name }}</td><td class="text-end">{{ p.qty }} pz</td><td class="text-end">{{ +p.cents | euro }}</td></tr></tbody></table><ng-template #np><p class="muted fs-7 mb-0">Nessun prodotto ordinato nel periodo.</p></ng-template>
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-8"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Andamento engagement</h2>
+        <ins-chart [labels]="chart.labels" [datasets]="chart.datasets" [height]="280"></ins-chart>
       </div></div></div>
-      <div class="col-lg-6"><div class="card ecard"><div class="card-body"><h2 class="h6">Coupon ({{ a.coupons.redemptions }} utilizzi nel periodo)</h2>
-        <table class="table table-sm fs-7 mb-0" *ngIf="a.coupons.top.length; else nc"><tbody><tr *ngFor="let c of a.coupons.top"><td><strong>{{ c.code }}</strong> {{ c.title }}</td><td class="text-end">{{ c.redemptions_count }} utilizzi</td></tr></tbody></table><ng-template #nc><p class="muted fs-7 mb-0">Nessun coupon creato.</p></ng-template>
+      <div class="col-lg-4"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Ordini per stato</h2>
+        <ins-chart type="doughnut" *ngIf="mix.labels.length; else none" [labels]="mix.labels" [datasets]="mix.datasets" [height]="220"></ins-chart>
+        <ng-template #none><p class="text-muted fs-7">Nessun ordine nel periodo.</p></ng-template>
+        <div class="rate-grid mt-3">
+          <div class="rate-card"><div class="label">Risposta media</div><div class="value">{{ a.messages.avg_first_reply_hours != null ? a.messages.avg_first_reply_hours + ' h' : '—' }}</div></div>
+          <div class="rate-card"><div class="label">Coupon usati</div><div class="value">{{ a.coupons.redemptions || 0 }}</div></div>
+        </div>
+      </div></div></div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-7"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Distribuzione mensile</h2>
+        <ins-chart *ngIf="monthChart.labels.length" [labels]="monthChart.labels" [datasets]="monthChart.datasets" [height]="260"></ins-chart>
+        <p class="text-muted fs-7 mb-0" *ngIf="!monthChart.labels.length">Nessuna serie mensile disponibile.</p>
+      </div></div></div>
+      <div class="col-lg-5"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Visite per zona</h2>
+        <div class="zone-tabs">
+          <button type="button" [class.active]="zoneTab === 'region'" (click)="zoneTab = 'region'">Regione / provincia</button>
+          <button type="button" [class.active]="zoneTab === 'city'" (click)="zoneTab = 'city'">Citta'</button>
+        </div>
+        <table class="ref-table" *ngIf="zoneTab === 'region' && a.by_visitor_region?.length">
+          <thead><tr><th>Zona</th><th class="text-end">Visite</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let z of a.by_visitor_region">
+              <td>{{ z.name }}</td>
+              <td class="text-end"><strong>{{ z.views }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+        <table class="ref-table" *ngIf="zoneTab === 'city' && a.by_visitor_city?.length">
+          <thead><tr><th>Citta'</th><th class="text-end">Visite</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let z of a.by_visitor_city">
+              <td>{{ z.name }} <span class="text-muted" *ngIf="z.region">({{ z.region }})</span></td>
+              <td class="text-end"><strong>{{ z.views }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="text-muted fs-7 mb-0" *ngIf="zoneTab === 'region' && !a.by_visitor_region?.length">Nessun dato geografico sui visitatori nel periodo.</p>
+        <p class="text-muted fs-7 mb-0" *ngIf="zoneTab === 'city' && !a.by_visitor_city?.length">Nessun dato citta' sui visitatori nel periodo.</p>
+      </div></div></div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Funnel commerciale</h2>
+        <ul class="funnel-list" *ngIf="funnelMax > 0">
+          <li *ngFor="let step of funnel">
+            <span class="funnel-step">{{ step.label }}</span>
+            <div class="funnel-bar-wrap"><div class="funnel-bar" [style.width.%]="funnelPct(step.value)"></div></div>
+            <span class="funnel-val">{{ step.value }}</span>
+          </li>
+        </ul>
+        <p class="text-muted fs-7 mb-0" *ngIf="funnelMax === 0">Nessun dato funnel nel periodo.</p>
+      </div></div></div>
+      <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Prenotazioni per stato</h2>
+        <table class="ref-table" *ngIf="bookingRows.length">
+          <thead><tr><th>Stato</th><th class="text-end">Totale</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let r of bookingRows"><td>{{ r.label }}</td><td class="text-end"><strong>{{ r.value }}</strong></td></tr>
+          </tbody>
+        </table>
+        <p class="text-muted fs-7 mb-0" *ngIf="!bookingRows.length">Nessuna prenotazione nel periodo.</p>
+      </div></div></div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Prodotti / servizi piu' ordinati</h2>
+        <table class="ref-table" *ngIf="a.orders.top_products?.length">
+          <thead><tr><th>Nome</th><th class="text-end">Qty</th><th class="text-end">Importo</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let p of a.orders.top_products">
+              <td>{{ p.name }}</td>
+              <td class="text-end">{{ p.qty }}</td>
+              <td class="text-end"><strong>{{ +p.cents | euro }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="text-muted fs-7 mb-0" *ngIf="!a.orders.top_products?.length">Nessun prodotto ordinato nel periodo.</p>
+      </div></div></div>
+      <div class="col-lg-6"><div class="card panel-card h-100"><div class="card-body">
+        <h2 class="section-title">Coupon ({{ a.coupons.redemptions }} utilizzi)</h2>
+        <table class="ref-table" *ngIf="a.coupons.top?.length">
+          <thead><tr><th>Codice</th><th class="text-end">Utilizzi</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let c of a.coupons.top">
+              <td><strong>{{ c.code }}</strong> <span class="text-muted">{{ c.title }}</span></td>
+              <td class="text-end"><strong>{{ c.redemptions_count }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="text-muted fs-7 mb-0" *ngIf="!a.coupons.top?.length">Nessun coupon creato.</p>
       </div></div></div>
     </div>
   </ng-container>`,
 })
 export class BizAnalyticsComponent implements OnInit {
-  days = 30; a: any; error = ''; chart: any = { labels: [], datasets: [] }; mix: any = { labels: [], datasets: [] };
+  days = 30;
+  a: any;
+  error = '';
+  loading = true;
+  chart: any = { labels: [], datasets: [] };
+  monthChart: any = { labels: [], datasets: [] };
+  mix: any = { labels: [], datasets: [] };
+  funnel: { label: string; value: number }[] = [];
+  funnelMax = 0;
+  bookingRows: { label: string; value: number }[] = [];
+  zoneTab: 'region' | 'city' = 'region';
+
   constructor(private api: ApiService) {}
   ngOnInit() { this.load(); }
   delta(cur: number, prev: number) { return prev ? Math.round((cur - prev) / prev * 100) : null; }
+  funnelPct(v: number) { return Math.round((v / this.funnelMax) * 100); }
+
   load() {
     this.error = '';
+    this.loading = true;
     this.api.get<any>('/business/analytics', { days: this.days }).subscribe({
       next: a => {
-        this.a = a; const s = a.series;
-        const labels = s.labels.map((l: string) => l.length > 7 ? l.slice(8, 10) + '/' + l.slice(5, 7) : l);
-        this.chart = { labels, datasets: [
-          { label: 'Ordini', data: s.orders, borderColor: COLORS[0], backgroundColor: COLORS[0] + '22', tension: .35, pointRadius: 0, fill: true },
-          { label: 'Messaggi', data: s.messages, borderColor: COLORS[1], tension: .35, pointRadius: 0 },
-          { label: 'Prenotazioni', data: s.bookings, borderColor: COLORS[2], tension: .35, pointRadius: 0 },
-          { label: 'Nuovi follower', data: s.followers, borderColor: COLORS[5], tension: .35, pointRadius: 0 },
-        ] };
-        const st = Object.keys(a.orders.by_status || {});
-        this.mix = { labels: st.map(k => ORDER_STATUS[k]?.label || k), datasets: [{ data: st.map(k => a.orders.by_status[k]), backgroundColor: COLORS }] };
+        this.a = a;
+        this.loading = false;
+        const s = a.series || { labels: [], orders: [], messages: [], bookings: [], followers: [], views: [] };
+        const labels = (s.labels || []).map((l: string) => l.length > 7 ? l.slice(8, 10) + '/' + l.slice(5, 7) : l);
+        this.chart = {
+          labels,
+          datasets: [
+            { label: 'Visite', data: s.views || [], borderColor: COLORS[3], tension: .35, pointRadius: 0 },
+            { label: 'Ordini', data: s.orders || [], borderColor: COLORS[0], backgroundColor: COLORS[0] + '22', tension: .35, pointRadius: 0, fill: true },
+            { label: 'Messaggi', data: s.messages || [], borderColor: COLORS[1], tension: .35, pointRadius: 0 },
+            { label: 'Prenotazioni', data: s.bookings || [], borderColor: COLORS[2], tension: .35, pointRadius: 0 },
+            { label: 'Nuovi follower', data: s.followers || [], borderColor: COLORS[5], tension: .35, pointRadius: 0 },
+          ],
+        };
+        const sm = a.series_monthly || { labels: [], views: [], orders: [], followers: [] };
+        const mLabels = (sm.labels || []).map((l: string) => {
+          const [y, m] = String(l).split('-');
+          const months = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+          return (months[Number(m) - 1] || m) + ' ' + String(y).slice(2);
+        });
+        this.monthChart = {
+          labels: mLabels,
+          datasets: [
+            { label: 'Visite', data: sm.views || [], borderColor: COLORS[3], backgroundColor: COLORS[3] + '22', tension: .35, pointRadius: 2, fill: true },
+            { label: 'Ordini', data: sm.orders || [], borderColor: COLORS[0], tension: .35, pointRadius: 2 },
+            { label: 'Follower', data: sm.followers || [], borderColor: COLORS[5], tension: .35, pointRadius: 2 },
+          ],
+        };
+        const st = Object.keys(a.orders?.by_status || {});
+        this.mix = {
+          labels: st.map(k => ORDER_STATUS[k]?.label || k),
+          datasets: [{ data: st.map(k => a.orders.by_status[k]), backgroundColor: COLORS }],
+        };
+        this.funnel = [
+          { label: 'Follower', value: Number(a.followers?.total || 0) },
+          { label: 'Messaggi', value: Number(a.messages?.count || 0) },
+          { label: 'Prenotazioni', value: Number(a.bookings?.count || 0) },
+          { label: 'Ordini', value: Number(a.orders?.count || 0) },
+        ];
+        this.funnelMax = Math.max(1, ...this.funnel.map(f => f.value));
+        const by = a.bookings?.by_status || {};
+        this.bookingRows = Object.entries(by).map(([k, v]) => ({
+          label: BOOKING_STATUS[k]?.label || k,
+          value: Number(v || 0),
+        }));
       },
-      error: e => { this.a = null; this.error = apiError(e); },
+      error: e => { this.a = null; this.loading = false; this.error = apiError(e); },
+    });
+  }
+}
+
+// ---------------------------------------------------------------- Follower della scheda
+@Component({
+  selector: 'ins-biz-followers', standalone: true, imports: [...COMMON, ...SHARED, FormsModule], styles: [STYLES, `
+    .av {
+      width: 44px; height: 44px; border-radius: 999px; object-fit: cover;
+      border: 1px solid #E2E8F0; background: #EEF2FF; display: grid; place-items: center;
+      color: #4F46E5; flex-shrink: 0; overflow: hidden;
+    }
+    .av img { width: 100%; height: 100%; object-fit: cover; }
+    .chip {
+      display: inline-flex; align-items: center; gap: .25rem; border-radius: 999px;
+      padding: .2rem .55rem; font-size: .72rem; font-weight: 700;
+      background: #F1F5F9; color: #475569;
+    }
+    .chip.on { background: #ECFDF5; color: #047857; }
+  `],
+  template: `
+  <div class="hero d-flex flex-wrap justify-content-between align-items-end gap-2">
+    <div>
+      <div class="eyebrow">Area attivita'</div>
+      <h1>Follower</h1>
+      <p class="sub">Persone (clienti) che seguono la scheda della tua attivita'.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <span class="badge text-bg-primary" *ngIf="total != null">{{ total }} follower</span>
+      <input class="form-control" style="min-width:220px" placeholder="Cerca nome o email" [(ngModel)]="q" (keyup.enter)="load(1)" aria-label="Cerca follower">
+      <button type="button" class="btn btn-outline-light btn-sm" (click)="load(1)" title="Cerca"><lucide-icon name="search" [size]="16"></lucide-icon></button>
+    </div>
+  </div>
+  <div class="alert alert-danger" *ngIf="error">{{ error }}</div>
+  <div class="card ecard">
+    <div class="list-group list-group-flush" *ngIf="items.length">
+      <div class="list-group-item d-flex flex-wrap gap-3 align-items-center" *ngFor="let f of items">
+        <div class="av">
+          <img *ngIf="f.avatar_url" [src]="f.avatar_url" [alt]="f.name">
+          <lucide-icon *ngIf="!f.avatar_url" name="user" [size]="20"></lucide-icon>
+        </div>
+        <div class="flex-grow-1" style="min-width:200px">
+          <div class="fw-semibold">{{ f.name }}</div>
+          <div class="fs-7 muted"><a *ngIf="f.email" [href]="'mailto:' + f.email">{{ f.email }}</a><span *ngIf="!f.email">Email non disponibile</span></div>
+          <div class="fs-8 muted">Segue dal {{ f.followed_at | date:'dd/MM/yyyy' }}</div>
+        </div>
+        <span class="chip" [class.on]="f.notify">{{ f.notify ? 'Notifiche attive' : 'Notifiche off' }}</span>
+      </div>
+    </div>
+    <ins-empty *ngIf="!loading && !items.length" icon="heart-handshake" title="Nessun follower" text="Quando un cliente preme Segui sulla tua scheda pubblica, compare qui."></ins-empty>
+    <ins-spinner *ngIf="loading"></ins-spinner>
+  </div>
+  <ins-pager class="mt-2" [meta]="meta" (go)="load($event)"></ins-pager>
+  `,
+})
+export class BizFollowersComponent implements OnInit {
+  items: any[] = []; meta: any; q = ''; loading = false; error = ''; total: number | null = null;
+  constructor(private api: ApiService) {}
+  ngOnInit() { this.load(1); }
+  load(page: number) {
+    this.loading = true; this.error = '';
+    this.api.page<any>('/business/followers', { page, q: this.q || undefined }).subscribe({
+      next: r => {
+        this.loading = false;
+        this.items = r.items || [];
+        this.meta = r.meta;
+        this.total = r.meta?.followers_count ?? r.meta?.pagination?.total ?? this.items.length;
+      },
+      error: e => { this.loading = false; this.error = apiError(e); },
     });
   }
 }

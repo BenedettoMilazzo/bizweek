@@ -9,8 +9,8 @@ type Partner = { name: string; url?: string; logo?: string };
   standalone: true,
   imports: [...COMMON],
   styles: [`
-    .partners { padding: 2rem 0 1.25rem; background: #fff; border-top: 1px solid #E2E8F0; }
-    .partners-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1rem; }
+    .partners { padding: 1.35rem 0 1rem; background: #fff; border-top: 1px solid #E2E8F0; }
+    .partners-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom: .75rem; }
     .partners-title { font-weight:800; color:#0F172A; margin:0; }
     .partners-track { display:flex; gap:.9rem; overflow-x:auto; scrollbar-width:thin; padding:.15rem .1rem .7rem; }
     .partner { min-width:170px; height:82px; display:flex; align-items:center; justify-content:center; padding:1rem; border:1px solid #E2E8F0; border-radius:1rem; background:#fff; box-shadow:0 2px 8px rgba(15,23,42,.04); transition:transform .15s ease, box-shadow .15s ease; }

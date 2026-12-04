@@ -22,7 +22,14 @@ class SearchRepository
 
         $select = ['b.id', 'b.uuid', 'b.name', 'b.slug', 'b.short_description', 'b.rating_avg', 'b.reviews_count', 'b.is_verified', 'b.logo_media_id', 'b.cover_media_id', 'b.popularity_score', 'b.published_at',
             'm.name as city', 'm.slug as city_slug', 'p.abbreviation as province', 'l.address_line', 'l.street_number', 'l.latitude', 'l.longitude'];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('businesses', 'google_rating')) {
+            $select[] = 'b.google_rating';
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('businesses', 'google_reviews_count')) {
+            $select[] = 'b.google_reviews_count';
+        }
         $bindings = [];
+        $hasRelevance = false;
 
         $boost = "(SELECT COALESCE(MAX(pf.value_int),0) FROM subscriptions s JOIN plan_features pf ON pf.plan_id = s.plan_id JOIN features ft ON ft.id = pf.feature_id AND ft.code = 'search.boost' WHERE s.business_id = b.id AND s.status IN ('active','trialing'))";
         $q->selectRaw(implode(',', $select).", $boost AS boost");
@@ -44,6 +51,13 @@ class SearchRepository
                     $w->orWhereExists(fn ($s) => $s->from('business_categories as bc2')->join('categories as c2', 'c2.id', '=', 'bc2.category_id')->whereColumn('bc2.business_id', 'b.id')->where('c2.name', 'like', '%'.implode('%', $words).'%'));
                 });
                 $q->selectRaw('MATCH(b.name, b.short_description, b.description) AGAINST (? IN BOOLEAN MODE) AS relevance', [$boolean]);
+                $hasRelevance = true;
+            } else {
+                // Query troppo corta per FULLTEXT: fallback LIKE sul nome.
+                $like = '%'.$term.'%';
+                $q->where(function ($w) use ($like) {
+                    $w->where('b.name', 'like', $like)->orWhere('b.short_description', 'like', $like);
+                });
             }
         }
 
@@ -88,6 +102,10 @@ class SearchRepository
             }
         }
 
+        if (! empty($f['ids'])) {
+            $ids = array_values(array_filter(array_map('intval', (array) $f['ids'])));
+            $ids ? $q->whereIn('b.id', $ids) : $q->whereRaw('1 = 0');
+        }
         if (! empty($f['verified'])) { $q->where('b.is_verified', 1); }
         if (! empty($f['min_rating'])) { $q->where('b.rating_avg', '>=', (float) $f['min_rating']); }
         if (! empty($f['open_now'])) {
@@ -107,7 +125,10 @@ class SearchRepository
             'distance' => $center ? $q->orderBy('distance_km') : $q->orderByDesc('boost'),
             'recent' => $q->orderByDesc('b.published_at'),
             'name' => $q->orderBy('b.name'),
-            default => (! empty($f['q']) ? $q->orderByDesc('boost')->orderByDesc('relevance') : $q->orderByDesc('boost'))->orderByDesc('b.popularity_score')->orderByDesc('b.rating_avg'),
+            default => ($hasRelevance
+                ? $q->orderByDesc('boost')->orderByDesc('relevance')
+                : $q->orderByDesc('boost')
+            )->orderByDesc('b.popularity_score')->orderByDesc('b.rating_avg'),
         };
         $q->orderBy('b.id');
 

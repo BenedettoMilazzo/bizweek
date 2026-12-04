@@ -217,17 +217,15 @@ export class ErrorPageComponent implements OnInit {
       this.variant = fromVariant;
     } else {
       const url = this.router.url.split('?')[0];
-      this.variant = url.startsWith('/admin') ? 'panel' : url.startsWith('/area') ? 'area' : 'public';
+      this.variant = url.startsWith('/admin') || url.startsWith('/area') ? 'panel' : 'public';
     }
 
     this.copy = COPY[code];
     this.path = snap.queryParamMap.get('from') || this.route.snapshot.queryParamMap.get('from') || '';
-    this.homeLink = this.variant === 'panel'
-      ? '/admin'
-      : this.variant === 'area'
-        ? (this.auth.isCustomer ? '/area/cliente' : '/area')
-        : '/';
-    this.kicker = this.variant === 'panel' ? 'Pannello admin' : this.variant === 'area' ? 'Area riservata' : 'BizWeek';
+    this.homeLink = this.variant === 'panel' || this.variant === 'area'
+      ? (this.auth.isCustomer ? '/admin/cliente' : '/admin')
+      : '/';
+    this.kicker = this.variant === 'panel' || this.variant === 'area' ? 'Pannello' : 'BizWeek';
 
     try {
       this.seo.status(code);

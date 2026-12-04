@@ -80,10 +80,13 @@ class DirectoryTest extends TestCase
         $b = $this->publish($this->makeBusiness());
         $this->postJson('/api/v1/public/businesses/'.$b->slug.'/events', ['type' => 'phone_click'], ['User-Agent' => 'Mozilla/5.0 (iPhone; Mobile)'])->assertStatus(202);
         $this->postJson('/api/v1/public/businesses/'.$b->slug.'/events', ['type' => 'listing_view'], ['User-Agent' => 'Mozilla/5.0'])->assertStatus(202);
+        // secondo refresh stesso IP/UA nella giornata: non incrementa
+        $this->postJson('/api/v1/public/businesses/'.$b->slug.'/events', ['type' => 'listing_view'], ['User-Agent' => 'Mozilla/5.0'])->assertStatus(202);
         $this->postJson('/api/v1/public/businesses/'.$b->slug.'/events', ['type' => 'listing_view'], ['User-Agent' => 'Googlebot/2.1'])->assertStatus(202);
         $row = BusinessStatistic::withoutGlobalScopes()->where('business_id', $b->id)->first();
         $this->assertSame(1, $row->phone_clicks);
         $this->assertSame(1, $row->listing_views);
+        $this->assertSame(1, (int) $row->unique_visitors);
         $this->postJson('/api/v1/public/businesses/'.$b->slug.'/events', ['type' => 'nope'])->assertStatus(422);
     }
 
