@@ -24,6 +24,8 @@ Monorepo con:
 - Gestione completa dell'attività: anagrafica, categorie, caratteristiche, contatti, sedi, orari, recensioni, statistiche, team e abbonamento.
 - Catalogo prodotti/servizi con media, impostazioni SEO dedicate e anteprima dei social card Open Graph e Twitter.
 - Moduli messaggi associati alle attività, con stato, moderazione e notifica.
+- Prenotazioni, coupon/promozioni, ordini al ritiro/consegna, attività seguite e aggiornamenti ai follower.
+- Analytics visite, sincronizzazione della valutazione Google Places e fatture PDF degli abbonamenti.
 - Website Builder multi-tenant con template, pagine, temi, versioni, domini personalizzati, redirect e pubblicazione.
 - Backoffice con ruoli e permessi granulari, moderazione, utenti, piani, pagamenti e audit.
 - Impostazioni centralizzate per branding, SEO, tracking, email, integrazioni, privacy, cookie e sicurezza.
@@ -74,7 +76,7 @@ API: <http://127.0.0.1:8000/api/v1> – health: <http://127.0.0.1:8000/api/v1/he
 
 In sviluppo le email (verifica, reset password, inviti) vengono scritte in `storage/logs/laravel.log` (`MAIL_MAILER=log`).
 
-Scheduler (rinnovi/scadenze abbonamenti ogni 15 minuti): `php artisan schedule:work` in sviluppo, cron in produzione (`docs/deploy/crontab.txt`).
+Scheduler (rinnovi/scadenze abbonamenti ogni 15 minuti e sincronizzazioni integrate): `php artisan schedule:work` in sviluppo, cron in produzione (`docs/deploy/crontab.txt`).
 
 Test automatici (usano un database separato, vedere `phpunit.xml`, default `insegna_test`):
 
@@ -175,6 +177,8 @@ Gli ordini non prevedono pagamento online (pagamento al ritiro/consegna). Le not
 
 Le chiavi si possono impostare anche da **Admin → Impostazioni → Pagamenti** (cifrate nel database, hanno precedenza sul `.env`; interruttore "Pagamenti attivi", aliquota IVA, prefisso ricevute, giorni di tolleranza). I pagamenti sono **disattivati** finché la chiave segreta è vuota o l'interruttore è spento: la pagina Abbonamento mostra un avviso e i pulsanti di checkout sono disabilitati. Per attivarli impostare `STRIPE_KEY`, `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET` (chiavi di **test** in sviluppo), collegare i price ID ai piani dal pannello Admin → Piani e configurare il webhook Stripe su `POST /api/v1/webhooks/payments/stripe`. L'integrazione non è stata provata con le API reali di Stripe.
 
+La pagina abbonamenti mostra pagamenti e fatture disponibili, con download PDF quando il pagamento è stato completato e la fattura è stata generata. I dati fiscali della piattaforma possono essere configurati da **Admin → Impostazioni → Dati aziendali**.
+
 ## 8. Impostazioni della piattaforma (pannello admin)
 
 **Admin → Impostazioni** (permesso `admin.settings.manage`, di default solo il super amministratore) raccoglie in 20 schede tutta la configurazione, salvata nel database con validazione per tipo, registrata nell'audit e applicata subito (senza riavvii):
@@ -187,7 +191,7 @@ Le chiavi si possono impostare anche da **Admin → Impostazioni → Pagamenti**
 | Social | Facebook, Instagram, LinkedIn, X, YouTube, TikTok |
 | SEO | suffisso titoli, titolo home, descrizione predefinita, indicizzazione globale, sitemap, verifica Google/Bing |
 | Tracking e pubblicità | GA4, Tag Manager, Google Ads (+ conversione registrazione), Meta Pixel, TikTok, LinkedIn: caricati solo dopo il consenso cookie |
-| Google API | mappe OpenStreetMap o Google Maps (chiave), reCAPTCHA v3 (chiavi e punteggio minimo) |
+| Google API | mappe OpenStreetMap o Google Maps (chiave), Google Places/valutazione, YouTube, OAuth, reCAPTCHA v3 (chiavi e punteggio minimo) |
 | Email | SMTP (host, porta, utente, password, cifratura, mittente) + "Invia email di prova" |
 | Notifiche staff | destinatari e canali (email, Telegram, WhatsApp) per attività da approvare, recensioni, segnalazioni, abbonamenti, pagamenti falliti |
 | Telegram / WhatsApp | bot e chat; widget WhatsApp sul portale e WhatsApp Business API (Cloud API) |
@@ -215,7 +219,7 @@ I campi segreti (password SMTP, token, chiavi API) sono cifrati con `APP_KEY` e 
 
 - Laravel 10 è fuori supporto di sicurezza: pianificare l'aggiornamento a Laravel 11/12.
 - Nessuna fatturazione elettronica SDI: le ricevute PDF non sostituiscono la fattura elettronica.
-- Stripe non provato con chiavi reali; nessun pagamento reale eseguito.
+- Stripe richiede chiavi e webhook reali configurati prima dell'uso in produzione; verificare saldo, eventi e fatture con pagamenti controllati.
 - Antispam dei moduli: honeypot + rate limit; reCAPTCHA v3 attivabile dalle impostazioni. Nessun Redis: cache/code su file/database.
 - Integrazioni (SMTP, Telegram, WhatsApp, Mailchimp, GetResponse, OpenAI, Stripe, reCAPTCHA, Google Maps) verificate solo con risposte simulate nei test automatici: nessuna chiave reale disponibile e nessun messaggio inviato a destinatari reali. WhatsApp Business API: i messaggi liberi arrivano solo entro 24 ore dall'ultimo messaggio del destinatario, altrimenti servono template approvati da Meta.
 - Non presenti: impersonificazione utenti da admin, creazione di attività per conto di un utente, creazione di nuovi piani/funzionalità dal pannello (si modificano quelli esistenti).
