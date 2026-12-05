@@ -20,6 +20,12 @@ class BusinessesController extends Controller
             ->map(fn ($b) => $b->only(['id', 'uuid', 'name', 'slug', 'status', 'rating_avg', 'reviews_count'])));
     }
 
+    public function onboardingShell(Request $request)
+    {
+        $b = $this->businesses->createOnboardingShell($request->user());
+        return ApiResponse::ok(['id' => $b->id, 'uuid' => $b->uuid, 'name' => $b->name, 'slug' => $b->slug, 'status' => $b->status]);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([

@@ -749,7 +749,7 @@ export class AdminArchiveComponent implements OnInit {
     <ng-template #rowActions let-row>
       <ng-container *ngIf="mode === 'sub' && canManage">
         <button type="button" class="btn-icon info" (click)="openPlanModal(row)" title="Modifica / assegna piano" aria-label="Modifica piano"><lucide-icon name="pencil" [size]="15"></lucide-icon></button>
-        <button type="button" class="btn-icon primary" (click)="downloadInvoice(row)" title="Scarica fattura" aria-label="Scarica fattura"><lucide-icon name="file-text" [size]="15"></lucide-icon></button>
+        <button type="button" class="btn-icon primary" *ngIf="row.latest_invoice_id" (click)="downloadInvoice(row)" title="Scarica fattura" aria-label="Scarica fattura"><lucide-icon name="file-text" [size]="15"></lucide-icon></button>
         <button type="button" class="btn-icon warning" *ngIf="isLive(row) && !row.cancel_at_period_end" (click)="setCancelAtEnd(row, true)" title="Disdici a fine periodo" aria-label="Disdici a fine periodo"><lucide-icon name="calendar-clock" [size]="15"></lucide-icon></button>
         <button type="button" class="btn-icon success" *ngIf="isLive(row) && row.cancel_at_period_end" (click)="setCancelAtEnd(row, false)" title="Annulla disdetta" aria-label="Annulla disdetta"><lucide-icon name="undo-2" [size]="15"></lucide-icon></button>
         <button type="button" class="btn-icon danger" *ngIf="row.status !== 'canceled' && row.status !== 'expired'" (click)="cancelNow(row)" title="Disattiva subito" aria-label="Disattiva subito"><lucide-icon name="ban" [size]="15"></lucide-icon></button>

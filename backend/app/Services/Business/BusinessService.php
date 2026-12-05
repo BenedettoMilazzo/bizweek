@@ -80,6 +80,40 @@ class BusinessService
         });
     }
 
+    /**
+     * Crea una scheda tecnica minima per il checkout iniziale.
+     * La scheda resta in bozza e senza abbonamento attivo: viene resa modificabile
+     * solo dopo la conferma del pagamento.
+     */
+    public function createOnboardingShell(User $owner): Business
+    {
+        $existing = $owner->businesses()->orderBy('businesses.id')->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $category = Category::where('is_active', 1)->whereNotNull('parent_id')->orderBy('id')->first()
+            ?: Category::where('is_active', 1)->orderBy('id')->firstOrFail();
+        $municipalityId = DB::table('municipalities')->orderBy('id')->value('id');
+        if (! $municipalityId) {
+            throw new ApiException('CONFIGURATION_ERROR', 'Località non configurate', 500);
+        }
+        $postalCode = DB::table('postal_codes')->where('municipality_id', $municipalityId)->orderBy('code')->value('code') ?: '00000';
+        $name = trim(($owner->first_name ?: '').' '.($owner->last_name ?: ''));
+
+        return $this->register($owner, [
+            'name' => $name !== '' ? 'Attività di '.$name : 'La mia attività',
+            'category_id' => $category->id,
+            'short_description' => null,
+            'location' => [
+                'address_line' => 'Da completare',
+                'street_number' => null,
+                'postal_code' => $postalCode,
+                'municipality_id' => $municipalityId,
+            ],
+        ]);
+    }
+
 
     /**
      * Prima attivita' sempre consentita. Le successive solo se il piano di un'attivita'

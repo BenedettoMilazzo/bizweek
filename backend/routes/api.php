@@ -86,6 +86,7 @@ Route::prefix('v1')->group(function () {
     // ---------- attivita' dell'utente ----------
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('businesses', [BusinessesController::class, 'index']);
+        Route::post('businesses/onboarding-shell', [BusinessesController::class, 'onboardingShell'])->middleware('throttle:10,60');
         Route::post('businesses', [BusinessesController::class, 'store'])->middleware('throttle:10,60');
         Route::post('invitations/{token}/accept', [BusinessesController::class, 'acceptInvitation']);
 

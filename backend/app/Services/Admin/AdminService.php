@@ -1003,6 +1003,13 @@ class AdminService
                 'business:id,name,slug,deleted_at',
                 'user:id,first_name,last_name,email',
             ])
+            ->addSelect([
+                'latest_invoice_id' => Invoice::withoutGlobalScopes()
+                    ->select('id')
+                    ->whereColumn('subscription_id', 'subscriptions.id')
+                    ->orderByDesc('id')
+                    ->limit(1),
+            ])
             ->orderByDesc('id');
         if (! empty($p['status'])) { $q->where('status', $p['status']); }
         if (! empty($p['plan'])) { $q->whereHas('plan', fn ($x) => $x->where('code', $p['plan'])); }

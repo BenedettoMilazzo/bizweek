@@ -466,7 +466,7 @@ import { OWNER_PANEL_STYLES } from './owner-panel.styles';
                 <span>{{ featLabel(f) }}</span>
               </li>
             </ul>
-            <button class="btn w-100" [class.btn-accent]="!!p.highlight_label" [class.btn-outline-primary]="!p.highlight_label" (click)="choosePlan(p)" [disabled]="p.code === 'FREE' && hasBusiness && needsPlan">
+            <button class="btn w-100" [class.btn-accent]="!!p.highlight_label" [class.btn-outline-primary]="!p.highlight_label" (click)="choosePlan(p)" [disabled]="busy || (p.code === 'FREE' && hasBusiness && needsPlan)">
               {{ planCta(p) }}
             </button>
           </div>
@@ -585,7 +585,17 @@ export class AreaDashboardComponent implements OnInit {
     if (this.hasBusiness) {
       this.router.navigate(['/admin/abbonamento'], { queryParams: { plan: p.code, interval: this.interval } });
     } else {
-      this.router.navigate(['/admin/nuova-attivita'], { queryParams: { plan: p.code, interval: this.interval } });
+      this.busy = true;
+      this.api.post<any>('/businesses/onboarding-shell').subscribe({
+        next: () => this.auth.refresh().subscribe({
+          next: () => {
+            this.busy = false;
+            this.router.navigate(['/admin/abbonamento'], { queryParams: { plan: p.code, interval: this.interval } });
+          },
+          error: e => { this.busy = false; this.toast.error(apiError(e)); },
+        }),
+        error: e => { this.busy = false; this.toast.error(apiError(e)); },
+      });
     }
   }
 
