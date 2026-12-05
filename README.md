@@ -106,18 +106,20 @@ npm run build:ssr                                # build di produzione (environm
 PORT=4000 node dist/frontend/server/main.js      # server SSR di produzione
 ```
 
-## 5. Account DEMO
+## 5. Credenziali demo
 
-Tutti gli account DEMO hanno la stessa password: **`Demo!Insegna2026`**
+Gli account demo disponibili in sviluppo sono creati da `DemoSeeder` e `AccessDemoSeeder`. Tutti usano la stessa password: **`Demo!Insegna2026`**.
 
-| Email | Livello | Note |
-|---|---|---|
-| `superadmin@insegna.test` | admin | ruolo `super_admin` + `admin`: tutte le voci, ruoli, Accessi editor |
-| `admin@insegna.test` | admin | tutte le voci della sidebar (vedi mappatura sotto) |
-| `qa.editor@insegna.test` | editor | **TEST QA**: ruolo `editor`; Utenti e Impostazioni sono sempre riservate all'admin, Abbonamenti è spento |
-| `titolare@insegna.test` | user | titolare delle 8 attività DEMO (area attività + Website Builder) |
-| `editor@insegna.test` | user | membro del team di un'attività (ruolo d'attività `business_editor`) |
-| `cliente@insegna.test`, `cliente2@insegna.test`, `cliente3@insegna.test` | customer | seguono schede, ordini, messaggi DEMO |
+| Email | Livello effettivo | Ruolo o assegnazione | Area |
+|---|---|---|---|
+| `superadmin@insegna.test` | admin | `super_admin` + `admin` | `/admin` |
+| `admin@insegna.test` | admin | `admin` | `/admin` |
+| `qa.editor@insegna.test` | editor | ruolo `editor` | `/admin` |
+| `titolare@insegna.test` | user | titolare delle 8 attività DEMO | `/area` |
+| `editor@insegna.test` | user | membro d'attività con ruolo `business_editor` | `/area` |
+| `cliente@insegna.test` | customer | cliente demo | `/area/cliente` |
+| `cliente2@insegna.test` | customer | cliente/revisore demo | `/area/cliente` |
+| `cliente3@insegna.test` | customer | cliente/visitatrice demo | `/area/cliente` |
 
 I dati DEMO sono marcati "(DEMO)" e vengono creati solo fuori produzione (`SEED_DEMO=true`). Siti pubblicati DEMO in locale: <http://localhost:8000/sites/trattoria-del-duomo-demo> e <http://localhost:8000/sites/bb-ai-benedettini-demo>.
 
